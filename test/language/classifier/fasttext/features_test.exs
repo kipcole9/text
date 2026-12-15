@@ -6,8 +6,11 @@ defmodule Text.Language.Classifier.Fasttext.FeaturesTest do
     Dictionary,
     Entry,
     Features,
-    Model
+    Model,
+    ModelLoader
   }
+
+  alias Text.Test.FasttextFixture
 
   describe "extract/2 — synthetic model" do
     setup do
@@ -208,4 +211,16 @@ defmodule Text.Language.Classifier.Fasttext.FeaturesTest do
 
   defp first_diff_index([a | as], [a | bs]), do: 1 + first_diff_index(as, bs)
   defp first_diff_index(_, _), do: 0
+
+  describe "extract/2 — invalid input" do
+    test "is empty for text that is not a binary or a model that is not a model" do
+      {:ok, model} =
+        ModelLoader.decode_model(FasttextFixture.build(FasttextFixture.minimal_spec()))
+
+      for bad <- [nil, 1, :x, %{}, [1 | 2]] do
+        assert Features.extract(bad, model) == []
+        assert Features.extract("hello", bad) == []
+      end
+    end
+  end
 end

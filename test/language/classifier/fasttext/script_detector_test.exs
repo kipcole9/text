@@ -98,4 +98,14 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetectorTest do
       assert Map.has_key?(tally, :Zyyy) == false
     end
   end
+
+  describe "invalid input" do
+    test "text that is not a valid string has no script" do
+      for bad <- [nil, 1, :x, %{}, [1, 2], <<0xFF, 0xFE>>] do
+        assert ScriptDetector.detect(bad) == :Zyyy
+        assert ScriptDetector.han_variant(bad) == :Hani
+        assert ScriptDetector.tally(bad) == %{}
+      end
+    end
+  end
 end

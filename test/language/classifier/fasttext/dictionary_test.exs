@@ -42,4 +42,12 @@ defmodule Text.Language.Classifier.Fasttext.DictionaryTest do
       assert Dictionary.decode(<<1, 2, 3>>) == {:error, :truncated_dictionary_header}
     end
   end
+
+  describe "labels/1 — invalid input" do
+    test "is empty for something that is not a dictionary" do
+      for bad <- [nil, 1, %{}, %Dictionary{entries: nil}] do
+        assert Dictionary.labels(bad) == []
+      end
+    end
+  end
 end

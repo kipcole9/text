@@ -105,4 +105,37 @@ defmodule Text.Language.Classifier.FasttextTest do
       assert String.contains?(locale, "CA")
     end
   end
+
+  describe "invalid input" do
+    setup do
+      spec = Text.Test.FasttextFixture.minimal_spec()
+      {:ok, model} = ModelLoader.decode_model(Text.Test.FasttextFixture.build(spec))
+      %{fixture_model: model}
+    end
+
+    test "detect/3 and classify/2 return an error for invalid text or model", %{
+      fixture_model: model
+    } do
+      for bad <- [nil, 1, :x, %{}, {:a}, [1 | 2], <<0xFF, 0xFE>>] do
+        assert Fasttext.detect(bad, model) == {:error, :invalid_input}
+        assert Fasttext.detect("hello", bad) == {:error, :invalid_input}
+        assert Fasttext.classify(bad, model) == {:error, :invalid_input}
+        assert Fasttext.classify("hello", bad) == {:error, :invalid_input}
+      end
+    end
+
+    test "detect/3 ignores invalid options", %{fixture_model: model} do
+      expected = Fasttext.detect("hello", model)
+
+      for options <- [nil, "x", [1, 2], [k: -1, threshold: 2.0], [k: :x, threshold: "x"]] do
+        assert Fasttext.detect("hello", model, options) == expected
+      end
+    end
+
+    test "to_locale/2 returns an error for something that is not a detection" do
+      for bad <- [nil, 1, %{}, %Detection{language: nil}, %Detection{language: <<0xFF>>}] do
+        assert Fasttext.to_locale(bad) == {:error, :invalid_detection}
+      end
+    end
+  end
 end

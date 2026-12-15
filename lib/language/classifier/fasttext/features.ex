@@ -66,7 +66,8 @@ defmodule Text.Language.Classifier.Fasttext.Features do
 
   * A list of non-negative integers, each a valid row index into
     `model.input_matrix`. The list may be empty if the input contains no
-    word-typed tokens.
+    word-typed tokens, and is empty when `text` is not a binary or
+    `model` is not a `Text.Language.Classifier.Fasttext.Model`.
 
   ### Examples
 
@@ -88,6 +89,10 @@ defmodule Text.Language.Classifier.Fasttext.Features do
     text
     |> Tokenizer.tokenize()
     |> Enum.flat_map(&token_features(&1, model))
+  end
+
+  def extract(_text, _model) do
+    []
   end
 
   defp token_features(token, model) do

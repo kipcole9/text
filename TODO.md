@@ -14,10 +14,6 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 * [ ] **Lemma data as separate hex packages** — per-language `:text_lemma_<lang>` companion packages, so apps depend only on the languages they need. This is the long-term answer to the package size limit that keeps non-English dictionaries out of `text`.
 
-## In progress
-
-* [ ] **Bad-input audit of the public modules** — every public function returns a value rather than raising on `nil`, invalid UTF-8, wrong types or bad options. Done for `Text.Extract`, `Text.Language` and the fastText dictionary decoder. The probe of the other modules, the proposed policy and nine batches are in [plans/bad-input-audit.md](plans/bad-input-audit.md).
-
 ## Blocked
 
 * [ ] **Remove the clang CI workaround** — `CXX: clang++` and `CFLAGS: -Wno-invalid-specialization` in `ci.yml` let `exla` 1.1.0 build on Linux, where no GCC accepts its XLA headers. Blocked on an `exla` release that allows `xla` 0.12 (merged on Nx `main` in 3be9b10); then update the lock and drop both lines from `ci.yml`.
@@ -55,6 +51,8 @@ Each of these would dominate the project; revisit only if there is clear demand.
 * [ ] **Text augmentation** — `nlpaug`-style; low demand.
 
 ## Done
+
+* [x] **Bad-input audit of the public modules** — every documented public function returns its empty value or `{:error, reason}` for `nil`, invalid UTF-8, wrong types and bad options, in nine batches. 2026-12-15, unreleased (1.1.0).
 
 * [x] **`:strict_idn` takes UTS #39 options and covers email hosts** — a keyword list of `safe_host?/2` options, and the label check on email hosts. 2026-12-15, unreleased (1.1.0).
 

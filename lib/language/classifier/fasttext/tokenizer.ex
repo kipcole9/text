@@ -35,7 +35,9 @@ defmodule Text.Language.Classifier.Fasttext.Tokenizer do
   ### Returns
 
   * A list of binaries, in document order, with no empty tokens. Returns
-    `[]` for empty or whitespace-only input.
+    `[]` for empty or whitespace-only input, and for anything that is
+    not a binary. Like the reference, tokenisation works on bytes, so a
+    binary need not be valid UTF-8.
 
   ### Examples
 
@@ -53,7 +55,11 @@ defmodule Text.Language.Classifier.Fasttext.Tokenizer do
 
   """
   @spec tokenize(binary()) :: [binary()]
-  def tokenize(text) when is_binary(text) do
+  def tokenize(text) when not is_binary(text) do
+    []
+  end
+
+  def tokenize(text) do
     do_tokenize(text, 0, 0, byte_size(text), [])
   end
 

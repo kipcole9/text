@@ -105,6 +105,8 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
 
   * A `t:t/0` struct with all internal nodes populated.
 
+  * `nil` when `counts` is not a non-empty list of non-negative integers.
+
   ### Examples
 
       iex> tree = Text.Language.Classifier.Fasttext.HuffmanTree.build([5, 3, 1])
@@ -118,8 +120,36 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
       4
 
   """
-  @spec build([non_neg_integer()]) :: t()
-  def build(counts) when is_list(counts) and counts != [] do
+  @spec build([non_neg_integer()]) :: t() | nil
+  def build(counts) do
+    if counts?(counts) do
+      build_tree(counts)
+    else
+      nil
+    end
+  end
+
+  defp counts?([_ | _] = counts) do
+    proper_counts?(counts)
+  end
+
+  defp counts?(_counts) do
+    false
+  end
+
+  defp proper_counts?([count | rest]) when is_integer(count) and count >= 0 do
+    proper_counts?(rest)
+  end
+
+  defp proper_counts?([]) do
+    true
+  end
+
+  defp proper_counts?(_other) do
+    false
+  end
+
+  defp build_tree(counts) do
     osz = length(counts)
     total = 2 * osz - 1
 
@@ -263,23 +293,44 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
   end
 
   @doc """
-  Returns the root index (always `2 * osz - 2`).
+  Returns the root index (always `2 * osz - 2`), or `nil` when `tree`
+  is not a `t:t/0`.
   """
-  @spec root(t()) :: node_index()
-  def root(%__MODULE__{osz: osz}), do: 2 * osz - 2
+  @spec root(t()) :: node_index() | nil
+  def root(%__MODULE__{osz: osz}) when is_integer(osz) do
+    2 * osz - 2
+  end
+
+  def root(_tree) do
+    nil
+  end
 
   @doc """
-  Returns the node at `index`.
+  Returns the node at `index`, or `nil` when `tree` is not a `t:t/0` or
+  `index` is not one of its node indices.
   """
-  @spec node_at(t(), node_index()) :: tree_node()
-  def node_at(%__MODULE__{nodes: nodes}, index), do: :array.get(index, nodes)
+  @spec node_at(t(), node_index()) :: tree_node() | nil
+  def node_at(%__MODULE__{nodes: nodes}, index) when is_integer(index) and index >= 0 do
+    if :array.is_array(nodes) and index < :array.size(nodes) do
+      :array.get(index, nodes)
+    else
+      nil
+    end
+  end
+
+  def node_at(_tree, _index) do
+    nil
+  end
 
   @doc """
-  Returns whether the node at `index` is a leaf.
+  Returns whether the node at `index` is a leaf. `false` when there is
+  no node at `index`.
   """
   @spec leaf?(t(), node_index()) :: boolean()
-  def leaf?(%__MODULE__{} = tree, index) do
-    n = node_at(tree, index)
-    n.left == -1 and n.right == -1
+  def leaf?(tree, index) do
+    case node_at(tree, index) do
+      %{left: -1, right: -1} -> true
+      _other -> false
+    end
   end
 end

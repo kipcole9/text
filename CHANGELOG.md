@@ -44,6 +44,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.WordCloud.SVG.render/2` no longer writes unchecked colours, sizes or `:font_weight` into attributes, which allowed markup injection: invalid colours are dropped or take the default.
 
+* `Text.Language.Classifier.Fasttext` and its modules return `{:error, :invalid_input}`, `[]` or another empty value for invalid input instead of raising. A model with no subwords (`maxn` 0) or a loss without inference no longer raises, and `ModelLoader` rejects out-of-range args and an inconsistent dictionary.
+
 * YAKE and TextRank take linear time in the length of a sentence (32,000 tokens: 2.5 s to 0.14 s), and `Layout.layout/2` tries at most 100,000 spiral positions per term.
 
 * `Text.Sentiment.Lexicon.score/3` and `Text.KWIC.concordance/3` take linear time: scoring 32,000 tokens drops from 850 ms to 80 ms.

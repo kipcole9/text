@@ -38,6 +38,8 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
   # FASTTEXT_VERSION from src/fasttext.cc
   @max_supported_version 12
 
+  @tensor_types [{:f, 16}, {:f, 32}, {:f, 64}, {:bf, 16}]
+
   @type load_error ::
           {:bad_magic, integer()}
           | {:unsupported_version, integer()}
@@ -57,6 +59,10 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
           | {:unknown_entry_type, integer()}
           | {:unknown_loss, integer()}
           | {:unknown_model, integer()}
+          | :invalid_path
+          | :invalid_input
+          | {:invalid_args, atom()}
+          | :inconsistent_dictionary
           | File.posix()
 
   @doc """
@@ -78,7 +84,11 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
     `Text.Language.Classifier.Fasttext.Model` struct.
 
   * `{:error, reason}` where `reason` describes the parse or validation
-    failure. See `t:load_error/0` for the set of possible reasons.
+    failure. See `t:load_error/0` for the set of possible reasons;
+    `:invalid_path` when `path` is not a string or charlist.
+
+  A `:tensor_type` other than `{:f, 16}`, `{:f, 32}`, `{:f, 64}` or
+  `{:bf, 16}` is ignored and the default applies.
 
   ### Examples
 
@@ -91,11 +101,45 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
   """
   @spec load(Path.t(), keyword()) :: {:ok, Model.t()} | {:error, load_error()}
   def load(path, options \\ []) do
-    tensor_type = Keyword.get(options, :tensor_type, {:f, 32})
+    options = Text.Options.keyword(options)
+    tensor_type = Text.Options.get(options, :tensor_type, {:f, 32}, @tensor_types)
 
-    with {:ok, binary} <- File.read(path) do
+    with {:ok, path} <- valid_path(path),
+         {:ok, binary} <- File.read(path) do
       decode_model(binary, tensor_type)
     end
+  end
+
+  defp valid_path(path) when is_binary(path) do
+    if String.valid?(path) do
+      {:ok, path}
+    else
+      {:error, :invalid_path}
+    end
+  end
+
+  defp valid_path(path) when is_list(path) do
+    if charlist?(path) do
+      {:ok, List.to_string(path)}
+    else
+      {:error, :invalid_path}
+    end
+  end
+
+  defp valid_path(_path) do
+    {:error, :invalid_path}
+  end
+
+  defp charlist?([]) do
+    true
+  end
+
+  defp charlist?([char | rest]) when is_integer(char) and char in 0..0x10FFFF do
+    charlist?(rest)
+  end
+
+  defp charlist?(_other) do
+    false
   end
 
   @doc """
@@ -114,7 +158,12 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
 
   * `{:ok, model}` on success.
 
-  * `{:error, reason}` on parse or validation failure.
+  * `{:error, reason}` on parse or validation failure: `:invalid_input`
+    when `binary` is not a binary, `{:invalid_args, field}` when a size
+    in the args block is out of range, and `:inconsistent_dictionary`
+    when the dictionary's word and label counts do not match its
+    entries. A `tensor_type` other than those `load/2` accepts takes the
+    default.
 
   ### Examples
 
@@ -146,10 +195,21 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
 
   """
   @spec decode_model(binary(), Nx.Type.t()) :: {:ok, Model.t()} | {:error, load_error()}
-  def decode_model(binary, tensor_type \\ {:f, 32}) when is_binary(binary) do
+  def decode_model(binary, tensor_type \\ {:f, 32})
+
+  def decode_model(binary, tensor_type) when is_binary(binary) do
+    tensor_type =
+      if tensor_type in @tensor_types do
+        tensor_type
+      else
+        {:f, 32}
+      end
+
     with {:ok, after_header} <- decode_header(binary),
          {:ok, args, after_args} <- Args.decode(after_header),
+         :ok <- validate_args(args),
          {:ok, dictionary, after_dict} <- Dictionary.decode(after_args),
+         :ok <- validate_dictionary(dictionary),
          {:ok, after_qi_flag} <- decode_input_quant_flag(after_dict),
          {:ok, input_matrix, after_input} <-
            decode_dense_matrix(
@@ -181,6 +241,46 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
     end
   end
 
+  def decode_model(_binary, _tensor_type) do
+    {:error, :invalid_input}
+  end
+
+  # The sizes the matrices and the subword hashing depend on. `minn` and
+  # `maxn` of `0` are legal (no subwords), as is a `bucket` of `0`.
+  defp validate_args(%Args{dim: dim}) when dim < 1 do
+    {:error, {:invalid_args, :dim}}
+  end
+
+  defp validate_args(%Args{bucket: bucket}) when bucket < 0 do
+    {:error, {:invalid_args, :bucket}}
+  end
+
+  defp validate_args(%Args{minn: minn}) when minn < 0 do
+    {:error, {:invalid_args, :minn}}
+  end
+
+  defp validate_args(%Args{maxn: maxn}) when maxn < 0 do
+    {:error, {:invalid_args, :maxn}}
+  end
+
+  defp validate_args(_args) do
+    :ok
+  end
+
+  # The output matrix has a row per label and the input matrix a row per
+  # word, so the counts must agree with the entries they index.
+  defp validate_dictionary(%Dictionary{size: size, nwords: nwords, nlabels: nlabels} = dictionary) do
+    words = Enum.count(dictionary.entries, &(&1.type == :word))
+    labels = Enum.count(dictionary.entries, &(&1.type == :label))
+
+    if words == nwords and labels == nlabels and size == nwords + nlabels do
+      :ok
+    else
+      {:error, :inconsistent_dictionary}
+    end
+  end
+
+  # `HuffmanTree.build/1` returns `nil` for a model with no labels.
   defp build_loss_state(%Args{loss: :hs}, dictionary) do
     counts = label_counts(dictionary)
     HuffmanTree.build(counts)

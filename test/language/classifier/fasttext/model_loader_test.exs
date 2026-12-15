@@ -210,4 +210,59 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoaderTest do
       assert Nx.shape(model.output_matrix) == {176, 16}
     end
   end
+
+  describe "invalid input" do
+    test "load/2 returns an error for a path that is not a string" do
+      for bad <- [nil, 1, :path, %{}, [1 | 2], <<0xFF>>] do
+        assert ModelLoader.load(bad) == {:error, :invalid_path}
+      end
+
+      assert ModelLoader.load(~c"/nonexistent.bin") == {:error, :enoent}
+    end
+
+    test "decode_model/2 returns an error for input that is not a binary" do
+      for bad <- [nil, 1, :x, %{}, [1, 2]] do
+        assert ModelLoader.decode_model(bad) == {:error, :invalid_input}
+      end
+    end
+
+    test "an invalid tensor type takes the default" do
+      binary = FasttextFixture.build(FasttextFixture.minimal_spec())
+
+      for tensor_type <- [:x, {:s, 8}, nil] do
+        assert {:ok, model} = ModelLoader.decode_model(binary, tensor_type)
+        assert Nx.type(model.input_matrix) == {:f, 32}
+      end
+    end
+
+    test "out-of-range args are an error" do
+      spec = FasttextFixture.minimal_spec()
+
+      dim_zero =
+        Map.merge(spec, %{
+          args: %{dim: 0, bucket: 8, minn: 2, maxn: 4},
+          input_matrix: FasttextFixture.zero_matrix(9, 0),
+          output_matrix: FasttextFixture.zero_matrix(2, 0)
+        })
+
+      assert ModelLoader.decode_model(FasttextFixture.build(dim_zero)) ==
+               {:error, {:invalid_args, :dim}}
+
+      negative_maxn = put_in(spec, [:args, :maxn], -1)
+
+      assert ModelLoader.decode_model(FasttextFixture.build(negative_maxn)) ==
+               {:error, {:invalid_args, :maxn}}
+    end
+
+    test "a dictionary whose counts disagree with its entries is an error" do
+      binary = FasttextFixture.build(FasttextFixture.minimal_spec())
+
+      # The dictionary header follows the 8-byte file header and the
+      # 56-byte args block: size, nwords, nlabels.
+      <<prefix::binary-size(72), _nlabels::little-signed-32, rest::binary>> = binary
+      tampered = prefix <> <<5::little-signed-32>> <> rest
+
+      assert ModelLoader.decode_model(tampered) == {:error, :inconsistent_dictionary}
+    end
+  end
 end

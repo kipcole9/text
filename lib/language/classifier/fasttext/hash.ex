@@ -45,7 +45,8 @@ defmodule Text.Language.Classifier.Fasttext.Hash do
 
   ### Returns
 
-  * A non-negative integer in `[0, 2^32 - 1]`.
+  * A non-negative integer in `[0, 2^32 - 1]`. `0` when `binary` is
+    not a binary; any byte sequence is hashed, valid UTF-8 or not.
 
   ### Examples
 
@@ -60,7 +61,11 @@ defmodule Text.Language.Classifier.Fasttext.Hash do
 
   """
   @spec hash(binary()) :: non_neg_integer()
-  def hash(binary) when is_binary(binary) do
+  def hash(binary) when not is_binary(binary) do
+    0
+  end
+
+  def hash(binary) do
     do_hash(binary, @offset_basis)
   end
 

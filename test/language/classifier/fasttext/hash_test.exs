@@ -78,4 +78,12 @@ defmodule Text.Language.Classifier.Fasttext.HashTest do
       assert mismatches == []
     end
   end
+
+  describe "hash/1 — invalid input" do
+    test "is 0 for anything that is not a binary" do
+      for bad <- [nil, 1, :x, %{}, [1, 2]] do
+        assert Hash.hash(bad) == 0
+      end
+    end
+  end
 end

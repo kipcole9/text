@@ -103,9 +103,16 @@ defmodule Text.Language.Classifier.Fasttext do
 
   * `{:error, :no_predictions}` when the model produces no candidate at
     all (which only happens if `:threshold` is set high enough to drop
-    every label). Empty or whitespace-only input is **not** an error —
+    every label, or the model has no labels or a loss inference does not
+    support). Empty or whitespace-only input is **not** an error —
     fastText still produces a low-confidence prediction in that case
     (matching the reference's Python wrapper).
+
+  * `{:error, :invalid_input}` when `text` is not a valid UTF-8 string or
+    `model` is not a `Text.Language.Classifier.Fasttext.Model`.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Examples
 
@@ -117,11 +124,22 @@ defmodule Text.Language.Classifier.Fasttext do
   """
   @spec detect(binary(), Model.t(), keyword()) ::
           {:ok, Detection.t()} | {:error, atom()}
-  def detect(text, %Model{} = model, options \\ []) when is_binary(text) do
-    k = Keyword.get(options, :k, @default_top_k)
-    threshold = Keyword.get(options, :threshold, 0.0)
+  def detect(text, model, options \\ [])
 
-    case Inference.predict(text, model, k: k, threshold: threshold) do
+  def detect(text, %Model{} = model, options) do
+    if Text.Options.string?(text) do
+      detect_valid(text, model, Inference.prediction_options(options, @default_top_k))
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  def detect(_text, _model, _options) do
+    {:error, :invalid_input}
+  end
+
+  defp detect_valid(text, model, options) do
+    case Inference.predict(text, model, options) do
       [] ->
         {:error, :no_predictions}
 
@@ -151,7 +169,7 @@ defmodule Text.Language.Classifier.Fasttext do
 
   * `{:ok, language}` where `language` is a BCP-47 language subtag.
 
-  * `{:error, :empty_input}` for empty inputs.
+  * `{:error, reason}` as for `detect/3`.
 
   ### Examples
 
@@ -161,7 +179,7 @@ defmodule Text.Language.Classifier.Fasttext do
 
   """
   @spec classify(binary(), Model.t()) :: {:ok, String.t()} | {:error, atom()}
-  def classify(text, %Model{} = model) when is_binary(text) do
+  def classify(text, model) do
     case detect(text, model, k: 1) do
       {:ok, %Detection{language: language}} -> {:ok, language}
       {:error, _} = error -> error
@@ -172,7 +190,8 @@ defmodule Text.Language.Classifier.Fasttext do
   Resolves a `Detection` into a canonical CLDR locale string.
 
   Delegates to `Text.Language.Classifier.Fasttext.Locale.resolve/2`. See
-  that module for the resolution algorithm and the available options.
+  that module for the resolution algorithm, the available options and
+  the errors.
 
   ### Examples
 
@@ -185,7 +204,7 @@ defmodule Text.Language.Classifier.Fasttext do
   """
   @spec to_locale(Detection.t(), keyword()) ::
           {:ok, String.t()} | {:error, term()}
-  def to_locale(%Detection{} = detection, options \\ []) do
+  def to_locale(detection, options \\ []) do
     Locale.resolve(detection, options)
   end
 end

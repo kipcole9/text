@@ -68,4 +68,12 @@ defmodule Text.Language.Classifier.Fasttext.TokenizerTest do
       assert Tokenizer.tokenize("xyz") == ["xyz"]
     end
   end
+
+  describe "tokenize/1 — invalid input" do
+    test "is empty for anything that is not a binary" do
+      for bad <- [nil, 1, :x, %{}, [1, 2]] do
+        assert Tokenizer.tokenize(bad) == []
+      end
+    end
+  end
 end

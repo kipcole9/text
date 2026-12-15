@@ -80,4 +80,20 @@ defmodule Text.Language.Classifier.Fasttext.LocaleTest do
       assert table["pt"] == {:Latn, :BR}
     end
   end
+
+  describe "resolve/2 — invalid input" do
+    test "returns an error for something that is not a detection" do
+      for bad <- [nil, 1, %{}, detection(nil, :Latn), detection(<<0xFF>>, :Latn)] do
+        assert Locale.resolve(bad) == {:error, :invalid_detection}
+      end
+    end
+
+    test "ignores invalid options" do
+      expected = Locale.resolve(detection("en", :Latn))
+
+      for options <- [nil, "x", [1, 2], [region: %{}, script: 1, fallback: :x]] do
+        assert Locale.resolve(detection("en", :Latn), options) == expected
+      end
+    end
+  end
 end

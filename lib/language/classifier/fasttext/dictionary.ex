@@ -119,14 +119,19 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
 
   ### Returns
 
-  * A list of `nlabels` strings.
+  * A list of `nlabels` strings, or `[]` when `dictionary` is not a
+    `t:t/0`.
 
   """
   @spec labels(t()) :: [String.t()]
-  def labels(%__MODULE__{entries: entries}) do
+  def labels(%__MODULE__{entries: entries}) when is_list(entries) do
     entries
-    |> Enum.filter(&(&1.type == :label))
+    |> Enum.filter(&match?(%Entry{type: :label}, &1))
     |> Enum.map(&strip_label_prefix(&1.word))
+  end
+
+  def labels(_dictionary) do
+    []
   end
 
   defp strip_label_prefix(@label_prefix <> rest), do: rest

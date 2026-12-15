@@ -104,18 +104,43 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
   ### Returns
 
   * A 1-dimensional `Nx.Tensor` of length `args.dim`. Returns a zero
-    vector when the feature list is empty.
+    vector when the feature list is empty. Features that are not row
+    indices of `input_matrix` are ignored.
+
+  * `nil` when `input_matrix` is not a two-dimensional tensor.
 
   """
-  @spec compute_hidden([non_neg_integer()], Nx.Tensor.t()) :: Nx.Tensor.t()
-  def compute_hidden([], input_matrix) do
-    {_rows, dim} = Nx.shape(input_matrix)
-    Nx.broadcast(0.0, {dim}) |> Nx.as_type(Nx.type(input_matrix))
+  @spec compute_hidden([non_neg_integer()], Nx.Tensor.t()) :: Nx.Tensor.t() | nil
+  def compute_hidden(features, %Nx.Tensor{shape: {rows, dim}} = input_matrix) do
+    case valid_features(features, rows) do
+      [] ->
+        0.0
+        |> Nx.broadcast({dim})
+        |> Nx.as_type(Nx.type(input_matrix))
+
+      valid ->
+        valid
+        |> Nx.tensor(type: {:s, 64})
+        |> hidden_n(input_matrix)
+    end
   end
 
-  def compute_hidden(features, input_matrix) when is_list(features) do
-    indices = Nx.tensor(features, type: {:s, 64})
-    hidden_n(indices, input_matrix)
+  def compute_hidden(_features, _input_matrix) do
+    nil
+  end
+
+  @doc false
+  # The `:k` and `:threshold` options, validated: `:k` a non-negative
+  # integer (default `default_k`), `:threshold` a number in `0..1`
+  # (default `0.0`).
+  @spec prediction_options(term(), non_neg_integer()) :: keyword()
+  def prediction_options(options, default_k) do
+    options = Text.Options.keyword(options)
+
+    [
+      k: Text.Options.get(options, :k, default_k, &non_negative_integer?/1),
+      threshold: Text.Options.get(options, :threshold, 0.0, &probability?/1)
+    ]
   end
 
   @doc """
@@ -139,7 +164,13 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
 
   * A list of `{label, probability}` pairs, sorted descending by
     probability. May be shorter than `k` if `:threshold` excludes
-    candidates.
+    candidates. `[]` when `model` is not a
+    `Text.Language.Classifier.Fasttext.Model`, has no labels, or uses a
+    loss inference does not support. Features that are not row indices
+    of the input matrix are ignored.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Examples
 
@@ -152,16 +183,28 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
   """
   @spec predict_features([non_neg_integer()], Model.t(), keyword()) ::
           [{String.t(), float()}]
-  def predict_features(features, %Model{} = model, options \\ []) do
-    k = Keyword.get(options, :k, 1)
-    threshold = Keyword.get(options, :threshold, 0.0)
+  def predict_features(features, model, options \\ [])
 
-    if features == [] do
-      []
-    else
-      indices = Nx.tensor(features, type: {:s, 64})
-      score_predictions(indices, model, k, threshold)
+  def predict_features(
+        features,
+        %Model{input_matrix: %Nx.Tensor{shape: {rows, _dim}}} = model,
+        options
+      ) do
+    [k: k, threshold: threshold] = prediction_options(options, 1)
+
+    case valid_features(features, rows) do
+      [] ->
+        []
+
+      valid ->
+        valid
+        |> Nx.tensor(type: {:s, 64})
+        |> score_predictions(model, k, threshold)
     end
+  end
+
+  def predict_features(_features, _model, _options) do
+    []
   end
 
   @doc """
@@ -179,7 +222,8 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
 
   ### Returns
 
-  * `[{label, probability}, ...]`, descending by probability.
+  * `[{label, probability}, ...]`, descending by probability. `[]` when
+    `text` is not a valid UTF-8 string, or as for `predict_features/3`.
 
   ### Examples
 
@@ -190,11 +234,21 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
 
   """
   @spec predict(binary(), Model.t(), keyword()) :: [{String.t(), float()}]
-  def predict(text, %Model{} = model, options \\ []) when is_binary(text) do
-    text
-    |> Features.extract(model)
-    |> append_eos_feature(model)
-    |> predict_features(model, options)
+  def predict(text, model, options \\ [])
+
+  def predict(text, %Model{} = model, options) do
+    if Text.Options.string?(text) do
+      text
+      |> Features.extract(model)
+      |> append_eos_feature(model)
+      |> predict_features(model, options)
+    else
+      []
+    end
+  end
+
+  def predict(_text, _model, _options) do
+    []
   end
 
   # The fastText Python wrapper appends a trailing newline to the input
@@ -216,17 +270,42 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
 
   # ---- internal -----------------------------------------------------------
 
+  # The features that are row indices of the input matrix. Walks the
+  # list by hand, so an improper list ends the walk instead of raising.
+  defp valid_features([feature | rest], rows)
+       when is_integer(feature) and feature >= 0 and feature < rows do
+    [feature | valid_features(rest, rows)]
+  end
+
+  defp valid_features([_feature | rest], rows) do
+    valid_features(rest, rows)
+  end
+
+  defp valid_features(_end_of_list, _rows) do
+    []
+  end
+
+  defp non_negative_integer?(value) do
+    is_integer(value) and value >= 0
+  end
+
+  defp probability?(value) do
+    is_number(value) and value >= 0 and value <= 1
+  end
+
   defp score_predictions(indices, %Model{args: %{loss: :softmax}} = model, k, threshold) do
     probs =
       indices
       |> softmax_probs_n(model.input_matrix, model.output_matrix)
       |> Nx.to_list()
 
+    labels_tuple = List.to_tuple(model.labels)
+
     probs
     |> Enum.with_index()
     |> Enum.flat_map(fn {prob, idx} ->
       if prob >= threshold do
-        [{Enum.at(model.labels, idx), prob}]
+        [{elem(labels_tuple, idx), prob}]
       else
         []
       end
@@ -235,9 +314,15 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
     |> Enum.take(k)
   end
 
-  defp score_predictions(indices, %Model{args: %{loss: :hs}} = model, k, threshold) do
-    %HuffmanTree{vectorised: %{paths: paths, signs: signs, mask: mask}} = model.loss_state
-
+  defp score_predictions(
+         indices,
+         %Model{
+           args: %{loss: :hs},
+           loss_state: %HuffmanTree{vectorised: %{paths: paths, signs: signs, mask: mask}}
+         } = model,
+         k,
+         threshold
+       ) do
     # Fused vectorised HS scoring: features → hidden → internal_dots →
     # per-leaf log-probabilities, all inside one EXLA graph. Replaces
     # the original recursive BEAM-side DFS that read scalars one at
@@ -263,7 +348,9 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
     |> Enum.take(k)
   end
 
-  defp score_predictions(_indices, %Model{args: %{loss: loss}}, _k, _threshold) do
-    raise ArgumentError, "inference for loss #{inspect(loss)} is not implemented yet"
+  # Negative sampling, and an hierarchical-softmax model without labels,
+  # have no inference here.
+  defp score_predictions(_indices, _model, _k, _threshold) do
+    []
   end
 end

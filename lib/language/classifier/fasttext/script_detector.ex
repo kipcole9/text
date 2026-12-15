@@ -103,7 +103,8 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetector do
     `:Hira`, `:Hang`).
 
   * `:Zyyy` (the ISO 15924 "common" sentinel) when the input is empty or
-    contains only digits, punctuation, and other non-script characters.
+    contains only digits, punctuation, and other non-script characters,
+    or is not a valid UTF-8 string.
 
   ### Examples
 
@@ -130,7 +131,15 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetector do
 
   """
   @spec detect(binary()) :: script()
-  def detect(text) when is_binary(text) do
+  def detect(text) do
+    if Text.Options.string?(text) do
+      detect_valid(text)
+    else
+      :Zyyy
+    end
+  end
+
+  defp detect_valid(text) do
     # `Unicode.script_dominance/1` lists scripts in order of first
     # appearance, not by frequency, so a sentence like "hi мир там"
     # would resolve to Latin if we just took the head. Sort by count
@@ -182,7 +191,15 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetector do
 
   """
   @spec han_variant(binary()) :: :Hans | :Hant | :Hani
-  def han_variant(text) when is_binary(text) do
+  def han_variant(text) do
+    if Text.Options.string?(text) do
+      valid_han_variant(text)
+    else
+      :Hani
+    end
+  end
+
+  defp valid_han_variant(text) do
     {hans, hant} =
       text
       |> :unicode.characters_to_list(:utf8)
@@ -215,7 +232,15 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetector do
 
   """
   @spec tally(binary()) :: %{script() => non_neg_integer()}
-  def tally(text) when is_binary(text) do
+  def tally(text) do
+    if Text.Options.string?(text) do
+      valid_tally(text)
+    else
+      %{}
+    end
+  end
+
+  defp valid_tally(text) do
     text
     |> Unicode.script_statistic()
     |> Enum.reduce(%{}, fn

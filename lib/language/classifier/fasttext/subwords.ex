@@ -89,12 +89,21 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
 
   """
   @spec compute_ngrams(binary(), pos_integer(), pos_integer()) :: [binary()]
-  def compute_ngrams(word, minn, maxn) when minn >= 1 and maxn >= minn do
+  def compute_ngrams(word, minn, maxn)
+      when is_binary(word) and is_integer(minn) and is_integer(maxn) and maxn >= 1 and
+             maxn >= minn do
+    minn = max(minn, 1)
     framed = @bow <> word <> @eow
     size = byte_size(framed)
 
     do_outer(framed, size, 0, minn, maxn, [])
     |> Enum.reverse()
+  end
+
+  # A `maxn` of `0` (the reference's default for supervised models)
+  # means no subwords, as does anything that is not a word and a range.
+  def compute_ngrams(_word, _minn, _maxn) do
+    []
   end
 
   @doc """
@@ -142,13 +151,20 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
         nwords: nwords,
         pruneidx_size: pruneidx_size,
         pruneidx: pruneidx
-      }) do
+      })
+      when is_integer(bucket) and bucket > 0 and is_integer(nwords) and
+             is_integer(pruneidx_size) and is_map(pruneidx) do
     word
     |> compute_ngrams(minn, maxn)
     |> Enum.flat_map(fn ngram ->
       hash_mod_bucket = rem(Hash.hash(ngram), bucket)
       push_hash(hash_mod_bucket, nwords, pruneidx_size, pruneidx)
     end)
+  end
+
+  # A bucket of `0` has no n-gram rows.
+  def compute_indices(_word, _args, _dictionary) do
+    []
   end
 
   @doc """
@@ -161,6 +177,11 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
   """
   @spec push_hash(integer(), non_neg_integer(), integer(), %{integer() => integer()}) ::
           [non_neg_integer()]
+  def push_hash(id, nwords, pruneidx_size, _pruneidx)
+      when not is_integer(id) or not is_integer(nwords) or not is_integer(pruneidx_size) do
+    []
+  end
+
   def push_hash(_id, _nwords, 0, _pruneidx), do: []
   def push_hash(id, _nwords, _pruneidx_size, _pruneidx) when id < 0, do: []
 
@@ -168,11 +189,15 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
     [nwords + id]
   end
 
-  def push_hash(id, nwords, _pruneidx_size_positive, pruneidx) do
+  def push_hash(id, nwords, _pruneidx_size_positive, pruneidx) when is_map(pruneidx) do
     case Map.fetch(pruneidx, id) do
-      {:ok, remapped} -> [nwords + remapped]
-      :error -> []
+      {:ok, remapped} when is_integer(remapped) -> [nwords + remapped]
+      _other -> []
     end
+  end
+
+  def push_hash(_id, _nwords, _pruneidx_size, _pruneidx) do
+    []
   end
 
   # ---- internal: byte-level walk mirroring the C++ double loop ------------

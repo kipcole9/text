@@ -118,6 +118,8 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
     "ko" => {:Kore, :KR}
   }
 
+  @fallbacks [:language_only, :tag_with_script]
+
   @doc """
   Resolves a `Detection` into a canonical CLDR locale string.
 
@@ -152,6 +154,14 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
   * `{:error, reason}` — when `:localize` is loaded and rejects the
     candidate tag.
 
+  * `{:error, :invalid_detection}` — when `detection` is not a
+    `Text.Language.Classifier.Fasttext.Detection` whose `:language` is a
+    valid UTF-8 string.
+
+  A `:region` or `:script` that is not an atom or a valid UTF-8 string
+  is ignored, as are unknown options and a `:fallback` other than the
+  two above.
+
   ### Examples
 
       iex> alias Text.Language.Classifier.Fasttext.Detection
@@ -171,10 +181,24 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
   """
   @spec resolve(Detection.t(), keyword()) ::
           {:ok, String.t()} | {:error, term()}
-  def resolve(%Detection{} = detection, options \\ []) do
-    region_override = Keyword.get(options, :region)
-    script_override = Keyword.get(options, :script)
-    fallback = Keyword.get(options, :fallback, :language_only)
+  def resolve(detection, options \\ [])
+
+  def resolve(%Detection{language: language} = detection, options) when is_binary(language) do
+    if String.valid?(language) do
+      resolve_valid(detection, Text.Options.keyword(options))
+    else
+      {:error, :invalid_detection}
+    end
+  end
+
+  def resolve(_detection, _options) do
+    {:error, :invalid_detection}
+  end
+
+  defp resolve_valid(detection, options) do
+    region_override = Text.Options.get(options, :region, nil, &subtag?/1)
+    script_override = Text.Options.get(options, :script, nil, &subtag?/1)
+    fallback = Text.Options.get(options, :fallback, :language_only, @fallbacks)
 
     # The script signal is only worth passing through when it
     # disambiguates the locale. For zh / ja / ko the language already
@@ -194,6 +218,10 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
     else
       resolve_with_fallback(detection.language, script, region_override, fallback)
     end
+  end
+
+  defp subtag?(subtag) do
+    (is_atom(subtag) and not is_boolean(subtag)) or Text.Options.string?(subtag)
   end
 
   # ---- localize-backed path ----------------------------------------------

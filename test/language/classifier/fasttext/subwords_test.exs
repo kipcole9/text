@@ -203,4 +203,30 @@ defmodule Text.Language.Classifier.Fasttext.SubwordsTest do
       _ -> indices
     end
   end
+
+  describe "invalid input" do
+    test "compute_ngrams/3 is empty for a non-binary word or an empty range" do
+      for {word, minn, maxn} <- [{nil, 2, 4}, {"hello", 0, 0}, {"hello", 4, 2}, {"hello", :a, 4}] do
+        assert Subwords.compute_ngrams(word, minn, maxn) == []
+      end
+
+      assert Subwords.compute_ngrams("ab", 0, 2) == Subwords.compute_ngrams("ab", 1, 2)
+    end
+
+    test "compute_indices/3 is empty for a bucket of 0 or a non-struct" do
+      args = %Args{minn: 2, maxn: 4, bucket: 0}
+      dictionary = %Dictionary{nwords: 10, pruneidx_size: -1, pruneidx: %{}}
+
+      assert Subwords.compute_indices("hello", args, dictionary) == []
+      assert Subwords.compute_indices("hello", nil, dictionary) == []
+      assert Subwords.compute_indices("hello", %{args | bucket: 100}, nil) == []
+    end
+
+    test "push_hash/4 drops ids and sizes that are not integers" do
+      assert Subwords.push_hash(:x, 10, -1, %{}) == []
+      assert Subwords.push_hash(1, nil, -1, %{}) == []
+      assert Subwords.push_hash(1, 10, 3, nil) == []
+      assert Subwords.push_hash(1, 10, 3, %{1 => :x}) == []
+    end
+  end
 end

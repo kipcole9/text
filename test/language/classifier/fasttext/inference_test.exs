@@ -10,6 +10,9 @@ defmodule Text.Language.Classifier.Fasttext.InferenceTest do
     Model
   }
 
+  alias Text.Language.Classifier.Fasttext
+  alias Text.Test.FasttextFixture
+
   describe "compute_hidden/2" do
     test "averages selected rows" do
       input_matrix =
@@ -288,5 +291,71 @@ defmodule Text.Language.Classifier.Fasttext.InferenceTest do
 
       assert mismatches == []
     end
+  end
+
+  describe "invalid input" do
+    setup do
+      %{model: model_for(FasttextFixture.minimal_spec())}
+    end
+
+    test "predict/3 and predict_features/3 are empty for invalid input", %{model: model} do
+      for bad <- [nil, 1, :x, %{}, {:a}, [1 | 2], <<0xFF, 0xFE>>] do
+        assert Inference.predict(bad, model) == []
+        assert Inference.predict("hello", bad) == []
+        assert Inference.predict_features([0], bad) == []
+      end
+
+      for bad <- [nil, 1, :x, %{}, {:a}, [-1, :x]] do
+        assert Inference.predict_features(bad, model) == []
+      end
+    end
+
+    test "features that are not input-matrix rows are ignored", %{model: model} do
+      expected = Inference.predict_features([0, 1], model, k: 2)
+
+      assert Inference.predict_features([0, -1, 1, 10_000, :x, 1.5 | :tail], model, k: 2) ==
+               expected
+
+      assert Nx.to_list(Inference.compute_hidden([0, 99, nil], model.input_matrix)) ==
+               Nx.to_list(Inference.compute_hidden([0], model.input_matrix))
+
+      assert Inference.compute_hidden([0], nil) == nil
+    end
+
+    test "invalid options are ignored", %{model: model} do
+      expected = Inference.predict_features([0], model)
+
+      for options <- [nil, "x", [1, 2], [k: -1, threshold: 2.0], [k: :x, threshold: "x"]] do
+        assert Inference.predict_features([0], model, options) == expected
+      end
+    end
+
+    test "a loss without inference, or an hs model without labels, predicts nothing" do
+      ns = model_for(put_in(FasttextFixture.minimal_spec(), [:args, :loss], :ns))
+      assert Inference.predict("hello", ns) == []
+      assert Fasttext.detect("hello", ns) == {:error, :no_predictions}
+
+      softmax = model_for(FasttextFixture.minimal_spec())
+      no_tree = %{softmax | args: %{softmax.args | loss: :hs}, loss_state: nil}
+
+      assert Inference.predict("hello", no_tree) == []
+    end
+
+    test "a model without subwords (maxn 0, bucket 0) predicts" do
+      model =
+        FasttextFixture.minimal_spec()
+        |> Map.merge(%{
+          args: %{dim: 4, bucket: 0, minn: 0, maxn: 0},
+          input_matrix: FasttextFixture.zero_matrix(1, 4)
+        })
+        |> model_for()
+
+      assert [{_label, _probability}] = Inference.predict("hello world", model)
+    end
+  end
+
+  defp model_for(spec) do
+    {:ok, model} = Fasttext.ModelLoader.decode_model(FasttextFixture.build(spec))
+    model
   end
 end
