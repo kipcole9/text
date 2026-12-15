@@ -38,6 +38,15 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
   @data_root Path.join(["data", "affin"])
   @priv_root Path.join(["priv", "sentiment"])
 
+  @emoji_csv Path.join(["data", "affin", "emojis", "Emoji_Sentiment_Data_v1.0.csv"])
+
+  # Minimum (positive − negative) / occurrences ratio for an emoji to
+  # be considered meaningfully polar. Emoji below this threshold are
+  # dropped from the lexicon (treated as neutral).
+  @neutral_margin 0.05
+
+  @negators_json Path.join(["data", "affin", "languages", "negators", "all.json"])
+
   @impl true
   def run(args) do
     {opts, _, _} = OptionParser.parse(args, switches: [overwrite: :boolean])
@@ -92,13 +101,6 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
 
   ## ── Emoji ─────────────────────────────────────────────────────────
 
-  @emoji_csv Path.join(["data", "affin", "emojis", "Emoji_Sentiment_Data_v1.0.csv"])
-
-  # Minimum (positive − negative) / occurrences ratio for an emoji to
-  # be considered meaningfully polar. Emoji below this threshold are
-  # dropped from the lexicon (treated as neutral).
-  @neutral_margin 0.05
-
   defp generate_emoji_tsv(overwrite?) do
     out = Path.join(@priv_root, "afinn-emoji.tsv")
 
@@ -125,40 +127,48 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
   # Emoji, Unicode codepoint, Occurrences, Position, Negative, Neutral,
   # Positive, Unicode name, Unicode block.
   defp parse_emoji_row(line) do
-    case line |> String.trim_trailing() |> String.split(",") do
-      [emoji, _cp, occurrences, _position, negative, _neutral, positive | _] ->
-        with {occ, ""} <- Integer.parse(occurrences),
-             {neg, ""} <- Integer.parse(negative),
-             {pos, ""} <- Integer.parse(positive),
-             true <- occ > 0 do
-          # Map (pos − neg) / occ ∈ [−1, +1] onto AFINN's [-5, +5]
-          # integer scale. Drop emoji whose polarity ratio is below
-          # `@neutral_margin` — a few-token lean inside thousands of
-          # occurrences isn't statistically meaningful (e.g. 😢 has
-          # +5/749 ≈ 0.7%, which rounds to neutral). Above the margin
-          # we use ceiling-away-from-zero so a meaningful lean of, say,
-          # 9% still registers as ±1.
-          ratio = (pos - neg) / occ
+    columns =
+      line
+      |> String.trim_trailing()
+      |> String.split(",")
 
-          cond do
-            abs(ratio) < @neutral_margin -> nil
-            ratio > 0 -> {emoji, min(5, max(1, ceil_pos(ratio * 5.0)))}
-            ratio < 0 -> {emoji, max(-5, min(-1, -ceil_pos(-ratio * 5.0)))}
-          end
-        else
-          _ -> nil
-        end
+    case columns do
+      [emoji, _cp, occurrences, _position, negative, _neutral, positive | _] ->
+        emoji_score(
+          emoji,
+          Integer.parse(occurrences),
+          Integer.parse(negative),
+          Integer.parse(positive)
+        )
 
       _ ->
         nil
     end
   end
 
+  # Map (pos − neg) / occ ∈ [−1, +1] onto AFINN's [-5, +5] integer
+  # scale. Drop emoji whose polarity ratio is below `@neutral_margin` —
+  # a few-token lean inside thousands of occurrences isn't
+  # statistically meaningful (e.g. 😢 has +5/749 ≈ 0.7%, which rounds to
+  # neutral). Above the margin we use ceiling-away-from-zero so a
+  # meaningful lean of, say, 9% still registers as ±1.
+  defp emoji_score(emoji, {occ, ""}, {neg, ""}, {pos, ""}) when occ > 0 do
+    ratio = (pos - neg) / occ
+
+    cond do
+      abs(ratio) < @neutral_margin -> nil
+      ratio > 0 -> {emoji, min(5, max(1, ceil_pos(ratio * 5.0)))}
+      ratio < 0 -> {emoji, max(-5, min(-1, -ceil_pos(-ratio * 5.0)))}
+    end
+  end
+
+  defp emoji_score(_emoji, _occurrences, _negative, _positive) do
+    nil
+  end
+
   defp ceil_pos(x) when x > 0, do: trunc(Float.ceil(x))
 
   ## ── Negators ──────────────────────────────────────────────────────
-
-  @negators_json Path.join(["data", "affin", "languages", "negators", "all.json"])
 
   defp generate_negators_tsv(overwrite?) do
     out = Path.join(@priv_root, "negators.tsv")

@@ -75,6 +75,20 @@ defmodule Text.EmbeddingTest do
       refute Map.has_key?(emb.vocab, "wrong")
     end
 
+    test "skips lines with a value that is not a number" do
+      path =
+        write_vec("not_a_number.vec", """
+        3 2
+        good 0.1 0.2
+        bad 0.5 x
+        ok 0.3 0.4
+        """)
+
+      assert {:ok, emb} = Embedding.load(path)
+      assert emb.n == 2
+      refute Map.has_key?(emb.vocab, "bad")
+    end
+
     test ":filter restricts which tokens are loaded" do
       path =
         write_vec("filter.vec", """

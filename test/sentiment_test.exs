@@ -202,6 +202,20 @@ defmodule Text.SentimentTest do
       assert Sentiment.analyze("good", language: "en-Latn-US").language == :en
     end
 
+    test "a :language of any other shape falls back to the default" do
+      for language <- [1, %{}, {:fr}, [~c"fr"]] do
+        result = Sentiment.analyze("good", language: language)
+        assert result.language == :en
+        assert result.label == :positive
+      end
+    end
+
+    test "a :language of any other shape with a custom lexicon is undetermined" do
+      result = Sentiment.analyze("That is awesome", lexicon: %{"awesome" => 4}, language: %{})
+      assert result.language == :und
+      assert result.label == :positive
+    end
+
     test "fallback_language also accepts string and BCP-47" do
       result = Sentiment.analyze("excellent", language: :xx, fallback_language: "fr-CA")
       assert result.language == :fr

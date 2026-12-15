@@ -54,6 +54,7 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
           | :truncated_matrix_header
           | :truncated_matrix_data
           | :unterminated_word
+          | {:unknown_entry_type, integer()}
           | {:unknown_loss, integer()}
           | {:unknown_model, integer()}
           | File.posix()

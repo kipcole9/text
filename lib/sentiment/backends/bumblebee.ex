@@ -220,8 +220,6 @@ defmodule Text.Sentiment.Backends.Bumblebee do
 
     defp normalize_language(input) do
       Text.Language.normalize(input)
-    rescue
-      FunctionClauseError -> nil
     end
 
     @doc """

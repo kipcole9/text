@@ -67,9 +67,9 @@ defmodule Text.Language do
     `"fr-CA"` or a `LanguageTag` whose language is `:fr`).
 
   * `:und` (BCP-47 "undetermined") when the subtag is blank or is not
-    a recognised language. The subtag is resolved with
-    `String.to_existing_atom/1`, so arbitrary user input cannot create
-    new atoms.
+    a recognised language, or when `input` is not one of the accepted
+    shapes. The subtag is resolved with `String.to_existing_atom/1`, so
+    arbitrary user input cannot create new atoms.
 
   ### Examples
 
@@ -87,6 +87,10 @@ defmodule Text.Language do
 
   """
   @spec normalize(input()) :: atom()
+  def normalize(nil) do
+    :und
+  end
+
   def normalize(atom) when is_atom(atom) do
     atom
     |> Atom.to_string()
@@ -107,6 +111,10 @@ defmodule Text.Language do
     end
   end
 
+  def normalize(_other) do
+    :und
+  end
+
   @doc """
   Returns a normalised BCP-47 locale string for `input`.
 
@@ -122,7 +130,8 @@ defmodule Text.Language do
 
   ### Returns
 
-  * A `t:String.t/0`.
+  * A `t:String.t/0`, or `"und"` when `input` is not one of the accepted
+    shapes.
 
   ### Examples
 
@@ -137,6 +146,10 @@ defmodule Text.Language do
 
   """
   @spec to_locale_string(input()) :: String.t()
+  def to_locale_string(nil) do
+    "und"
+  end
+
   def to_locale_string(atom) when is_atom(atom) do
     atom |> Atom.to_string() |> normalize_locale_string()
   end
@@ -158,6 +171,10 @@ defmodule Text.Language do
       |> Enum.map_join("-", &to_string/1)
       |> normalize_locale_string()
     end
+  end
+
+  def to_locale_string(_other) do
+    "und"
   end
 
   # ---- internal ---------------------------------------------------------

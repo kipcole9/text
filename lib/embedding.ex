@@ -193,13 +193,15 @@ defmodule Text.Embedding do
   """
   @spec similarity(t(), String.t(), String.t()) :: float() | nil
   def similarity(%__MODULE__{} = embeddings, a, b) when is_binary(a) and is_binary(b) do
-    with {:ok, ia} <- Map.fetch(embeddings.vocab, a),
-         {:ok, ib} <- Map.fetch(embeddings.vocab, b) do
-      va = Nx.slice_along_axis(embeddings.norms, ia, 1, axis: 0) |> Nx.squeeze(axes: [0])
-      vb = Nx.slice_along_axis(embeddings.norms, ib, 1, axis: 0) |> Nx.squeeze(axes: [0])
-      Nx.dot(va, vb) |> Nx.to_number()
-    else
-      :error -> nil
+    case token_indices(embeddings, [a, b]) do
+      {:ok, [index_a, index_b]} ->
+        embeddings.norms
+        |> row(index_a)
+        |> Nx.dot(row(embeddings.norms, index_b))
+        |> Nx.to_number()
+
+      :error ->
+        nil
     end
   end
 
@@ -277,17 +279,19 @@ defmodule Text.Embedding do
   def analogy(%__MODULE__{} = embeddings, a, b, c, options \\ []) do
     k = Keyword.get(options, :k, 1)
 
-    with {:ok, ia} <- Map.fetch(embeddings.vocab, a),
-         {:ok, ib} <- Map.fetch(embeddings.vocab, b),
-         {:ok, ic} <- Map.fetch(embeddings.vocab, c) do
-      va = Nx.slice_along_axis(embeddings.vectors, ia, 1, axis: 0) |> Nx.squeeze(axes: [0])
-      vb = Nx.slice_along_axis(embeddings.vectors, ib, 1, axis: 0) |> Nx.squeeze(axes: [0])
-      vc = Nx.slice_along_axis(embeddings.vectors, ic, 1, axis: 0) |> Nx.squeeze(axes: [0])
+    case token_indices(embeddings, [a, b, c]) do
+      {:ok, [index_a, index_b, index_c] = indices} ->
+        query =
+          embeddings.vectors
+          |> row(index_b)
+          |> Nx.subtract(row(embeddings.vectors, index_a))
+          |> Nx.add(row(embeddings.vectors, index_c))
+          |> l2_normalize()
 
-      query = Nx.add(Nx.subtract(vb, va), vc) |> l2_normalize()
-      top_k_against(embeddings, query, k, [ia, ib, ic])
-    else
-      :error -> []
+        top_k_against(embeddings, query, k, indices)
+
+      :error ->
+        []
     end
   end
 
@@ -316,14 +320,14 @@ defmodule Text.Embedding do
   # ---- internal: file parsing -------------------------------------------
 
   defp parse_header(line) when is_binary(line) do
-    case line |> String.trim() |> String.split() do
-      [n_str, dim_str] ->
-        with {n, ""} <- Integer.parse(n_str),
-             {dim, ""} <- Integer.parse(dim_str) do
-          {:ok, n, dim}
-        else
-          _ -> :error
-        end
+    fields =
+      line
+      |> String.trim()
+      |> String.split()
+
+    case fields do
+      [n_string, dim_string] ->
+        header_sizes(Integer.parse(n_string), Integer.parse(dim_string))
 
       _ ->
         :error
@@ -331,6 +335,14 @@ defmodule Text.Embedding do
   end
 
   defp parse_header(_), do: :error
+
+  defp header_sizes({n, ""}, {dim, ""}) do
+    {:ok, n, dim}
+  end
+
+  defp header_sizes(_n, _dim) do
+    :error
+  end
 
   defp read_vectors(file, dim, filter, max_tokens) do
     Stream.repeatedly(fn -> IO.read(file, :line) end)
@@ -350,26 +362,28 @@ defmodule Text.Embedding do
   defp take_or_all(stream, n) when is_integer(n) and n >= 0, do: Stream.take(stream, n)
 
   defp parse_vector_line(line, dim) do
-    parts = line |> String.trim_trailing("\n") |> String.split(" ", parts: dim + 1)
+    parts =
+      line
+      |> String.trim_trailing("\n")
+      |> String.split(" ", parts: dim + 1)
 
     case parts do
       [token | values] when length(values) == dim ->
-        try do
-          floats = Enum.map(values, &parse_float!/1)
-          {:ok, token, floats}
-        rescue
-          _ -> :error
-        end
+        parse_floats(values, token, [])
 
       _ ->
         :error
     end
   end
 
-  defp parse_float!(str) do
-    case Float.parse(str) do
-      {f, ""} -> f
-      _ -> raise ArgumentError, "bad float: #{str}"
+  defp parse_floats([], token, floats) do
+    {:ok, token, Enum.reverse(floats)}
+  end
+
+  defp parse_floats([value | rest], token, floats) do
+    case Float.parse(value) do
+      {float, ""} -> parse_floats(rest, token, [float | floats])
+      _other -> :error
     end
   end
 
@@ -436,6 +450,24 @@ defmodule Text.Embedding do
   # Dialyzer doesn't trace the opacity of the runtime-constructed
   # MapSet through the `Enum.reject/2` boundary.
   @dialyzer {:nowarn_function, top_k_against: 4}
+  # The indices of `tokens` in the vocabulary, or `:error` if any of them
+  # is not in it.
+  defp token_indices(%__MODULE__{vocab: vocab}, tokens) do
+    indices = Enum.map(tokens, &Map.get(vocab, &1))
+
+    if Enum.any?(indices, &is_nil/1) do
+      :error
+    else
+      {:ok, indices}
+    end
+  end
+
+  defp row(matrix, index) do
+    matrix
+    |> Nx.slice_along_axis(index, 1, axis: 0)
+    |> Nx.squeeze(axes: [0])
+  end
+
   defp top_k_against(%__MODULE__{} = embeddings, normalised_query, k, exclude_indices) do
     sims = Nx.dot(embeddings.norms, normalised_query) |> Nx.to_list()
     exclude = MapSet.new(exclude_indices)

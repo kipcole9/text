@@ -136,13 +136,23 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
 
   defp decode_entries(binary, remaining, acc) when remaining > 0 do
     with {:ok, word, after_word} <- read_null_terminated(binary),
-         <<count::little-signed-64, type::little-signed-8, rest::binary>> <- after_word do
+         {:ok, count, type, rest} <- read_count_and_type(after_word) do
       entry = %Entry{word: word, count: count, type: Entry.type_from_int8(type)}
       decode_entries(rest, remaining - 1, [entry | acc])
-    else
-      {:error, _} = error -> error
-      _ -> {:error, :truncated_entry}
     end
+  end
+
+  defp read_count_and_type(<<count::little-signed-64, type::little-signed-8, rest::binary>>)
+       when type in [0, 1] do
+    {:ok, count, type, rest}
+  end
+
+  defp read_count_and_type(<<_count::little-signed-64, type::little-signed-8, _rest::binary>>) do
+    {:error, {:unknown_entry_type, type}}
+  end
+
+  defp read_count_and_type(_truncated) do
+    {:error, :truncated_entry}
   end
 
   defp decode_pruneidx(rest, 0, acc), do: {:ok, acc, rest}

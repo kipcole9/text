@@ -52,6 +52,19 @@ defmodule Text.Language.Classifier.Fasttext.LocaleTest do
         # The script signal (Latn) genuinely disambiguates Serbian.
         assert {:ok, "sr-Latn-RS"} = Locale.resolve(detection("sr", :Latn))
       end
+
+      test "an override CLDR rejects falls back to the bare language" do
+        assert {:ok, "fr-Latn-FR"} = Locale.resolve(detection("fr", :Latn), region: :ZZZZ)
+      end
+
+      test "a language with no likely-subtags data resolves to itself" do
+        assert {:ok, "qaa"} = Locale.resolve(detection("qaa", nil))
+      end
+
+      test "a language CLDR rejects is an error" do
+        assert {:error, %Localize.InvalidLocaleError{}} =
+                 Locale.resolve(detection("not a language", nil))
+      end
     end
   end
 

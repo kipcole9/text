@@ -90,8 +90,6 @@ defmodule Text.Sentiment.Backends.Lexicon do
 
   defp normalize_or_default(input, _default) do
     LanguageTag.normalize(input)
-  rescue
-    FunctionClauseError -> input
   end
 
   defp bundled_or_fallback(language, fallback) do

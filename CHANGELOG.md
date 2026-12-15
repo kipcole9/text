@@ -26,6 +26,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Extract.Escape.minimal/1` keeps escapes that are not valid UTF-8 escaped instead of decoding them as Latin-1, escapes raw invalid bytes, and returns `""` for bad input. `Text.Extract.Twitter.apply/2` passes errors through and returns `{:error, :invalid_input}` for a malformed record.
 
+* `Text.Language.Classifier.Fasttext.Dictionary.decode/1` returns `{:error, {:unknown_entry_type, byte}}` for an entry type other than word or label, as documented, instead of raising.
+
+* `Text.Language.normalize/1` and `to_locale_string/1` return `:und` / `"und"` for `nil` and unrecognised input instead of `nil`, `"nil"` or raising, so sentiment results report `:und` for a malformed `:language`.
+
 ## [1.0.0] — 2026-09-20
 
 First stable release. No functional change from the unreleased 0.7 series; the version bump signals API stability across the surface documented in the README and guides.

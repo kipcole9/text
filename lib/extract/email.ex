@@ -121,7 +121,7 @@ defmodule Text.Extract.Email do
 
     {scheme, address} = split_scheme(raw)
 
-    with [local, host] <- split_at_at(address),
+    with {:ok, local, host} <- split_at_at(address),
          :ok <- check_local(local, eai?),
          :ok <- check_host(host),
          {:ok, ascii_host} <- idna_host(host, strict),
@@ -136,9 +136,6 @@ defmodule Text.Extract.Email do
          ascii_host: ascii_host,
          scheme: scheme
        }}
-    else
-      :error -> {:error, :no_local}
-      {:error, _} = err -> err
     end
   end
 
@@ -157,14 +154,12 @@ defmodule Text.Extract.Email do
   # mis-split).
   defp split_at_at(raw) do
     case String.split(raw, "@") do
-      [_one] ->
-        :error
+      [_no_at] ->
+        {:error, :no_local}
 
       parts ->
-        [List.last(parts) | Enum.reverse(tl(Enum.reverse(parts)))]
-        |> case do
-          [host | local_parts] -> [Enum.reverse(local_parts) |> Enum.join("@"), host]
-        end
+        {host, local_parts} = List.pop_at(parts, -1)
+        {:ok, Enum.join(local_parts, "@"), host}
     end
   end
 

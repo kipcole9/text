@@ -12,6 +12,15 @@ defmodule Text.Extract.EmailTest do
       end
     end
 
+    test "a candidate with no @ has no local part" do
+      assert Email.validate("example.com", {0, 11}) == {:error, :no_local}
+    end
+
+    test "the address splits at its last @" do
+      # Split at the first @ this would be local `a` and host `b@example.com`.
+      assert Email.validate("a@b@example.com", {0, 15}) == {:error, :invalid_local}
+    end
+
     test "a candidate that is not valid UTF-8 is invalid input" do
       assert Email.validate(<<"al", 0xFF, "ice@example.com">>, {0, 17}) ==
                {:error, :invalid_input}

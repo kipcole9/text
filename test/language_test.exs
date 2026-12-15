@@ -31,6 +31,12 @@ defmodule Text.LanguageTest do
       assert Language.normalize("FR") == :fr
       assert Language.normalize("Zh") == :zh
     end
+
+    test "nil and input of any other shape are undetermined" do
+      for input <- [nil, 1, 1.5, %{}, {:fr}, [~c"fr"], self()] do
+        assert Language.normalize(input) == :und
+      end
+    end
   end
 
   describe "to_locale_string/1" do
@@ -47,6 +53,12 @@ defmodule Text.LanguageTest do
     test "case-folds only the language subtag" do
       assert Language.to_locale_string("FR") == "fr"
       assert Language.to_locale_string("ZH-Hans-CN") == "zh-Hans-CN"
+    end
+
+    test "nil and input of any other shape are undetermined" do
+      for input <- [nil, 1, 1.5, %{}, {:fr}, [~c"fr"], self()] do
+        assert Language.to_locale_string(input) == "und"
+      end
     end
   end
 

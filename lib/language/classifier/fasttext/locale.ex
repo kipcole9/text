@@ -201,31 +201,43 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
   defp resolve_with_localize(language, script, region_override) do
     candidate = compose_tag(language, script, region_override)
 
-    with {:ok, language_tag} <- Localize.validate_locale(candidate),
-         {:ok, enriched} <- safe_add_likely_subtags(language_tag) do
-      {:ok, canonical_locale_id(enriched)}
-    else
-      {:error, _} ->
-        # The overrides may have produced a tag CLDR rejects. Strip them
-        # and resolve from the bare language so callers always get
-        # something usable.
-        case Localize.validate_locale(language) do
-          {:ok, tag} ->
-            case safe_add_likely_subtags(tag) do
-              {:ok, enriched} -> {:ok, canonical_locale_id(enriched)}
-              {:error, _} -> {:ok, language}
-            end
+    case likely_locale_id(candidate) do
+      {:ok, _locale_id} = resolved ->
+        resolved
 
-          {:error, _} = err ->
-            err
-        end
+      # The overrides may have produced a tag CLDR rejects. Strip them
+      # and resolve from the bare language so callers always get
+      # something usable.
+      {:error, _reason} ->
+        resolve_bare_language(language)
     end
   end
 
-  defp safe_add_likely_subtags(tag) do
-    {:ok, Localize.LanguageTag.add_likely_subtags!(tag)}
-  rescue
-    _ -> {:error, :likely_subtags_failed}
+  defp likely_locale_id(candidate) do
+    with {:ok, language_tag} <- Localize.validate_locale(candidate),
+         {:ok, enriched} <- Localize.LanguageTag.add_likely_subtags(language_tag) do
+      {:ok, canonical_locale_id(enriched)}
+    end
+  end
+
+  defp resolve_bare_language(language) do
+    case Localize.validate_locale(language) do
+      {:ok, tag} ->
+        tag
+        |> Localize.LanguageTag.add_likely_subtags()
+        |> enriched_or_language(language)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp enriched_or_language({:ok, enriched}, _language) do
+    {:ok, canonical_locale_id(enriched)}
+  end
+
+  defp enriched_or_language({:error, _reason}, language) do
+    {:ok, language}
   end
 
   defp canonical_locale_id(%{canonical_locale_id: id}) when is_binary(id) and id != "",
