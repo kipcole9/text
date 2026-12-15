@@ -33,6 +33,8 @@ defmodule Text.Clean do
 
   """
 
+  @forms [:nfc, :nfd, :nfkc, :nfkd]
+
   @entities %{
     "&amp;" => "&",
     "&lt;" => "<",
@@ -128,7 +130,10 @@ defmodule Text.Clean do
 
   ### Returns
 
-  * The text with tags removed and entities decoded.
+  * The text with tags removed and entities decoded. A numeric entity
+    for a surrogate or a codepoint above U+10FFFF is removed.
+
+  `""` is returned when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -140,10 +145,14 @@ defmodule Text.Clean do
 
   """
   @spec strip_html(String.t()) :: String.t()
-  def strip_html(text) when is_binary(text) do
-    text
-    |> String.replace(~r/<[^>]*>/, "")
-    |> decode_entities()
+  def strip_html(text) do
+    if Text.Options.string?(text) do
+      text
+      |> String.replace(~r/<[^>]*>/, "")
+      |> decode_entities()
+    else
+      ""
+    end
   end
 
   defp decode_entities(text) do
@@ -166,8 +175,18 @@ defmodule Text.Clean do
     )
   end
 
-  defp codepoint_to_string(cp) when cp >= 0 and cp <= 0x10FFFF, do: <<cp::utf8>>
-  defp codepoint_to_string(_), do: ""
+  # Surrogates have no UTF-8 encoding, so `<<cp::utf8>>` would raise.
+  defp codepoint_to_string(codepoint) when codepoint in 0xD800..0xDFFF do
+    ""
+  end
+
+  defp codepoint_to_string(codepoint) when codepoint >= 0 and codepoint <= 0x10FFFF do
+    <<codepoint::utf8>>
+  end
+
+  defp codepoint_to_string(_codepoint) do
+    ""
+  end
 
   @doc """
   Collapses runs of whitespace to single ASCII spaces and trims.
@@ -184,6 +203,8 @@ defmodule Text.Clean do
   * The text with each run of whitespace replaced by a single space
     and leading/trailing whitespace trimmed.
 
+  `""` is returned when `text` is not a valid UTF-8 string.
+
   ### Examples
 
       iex> Text.Clean.collapse_whitespace("  hello   world  \\n")
@@ -194,10 +215,14 @@ defmodule Text.Clean do
 
   """
   @spec collapse_whitespace(String.t()) :: String.t()
-  def collapse_whitespace(text) when is_binary(text) do
-    text
-    |> String.replace(~r/\s+/u, " ")
-    |> String.trim()
+  def collapse_whitespace(text) do
+    if Text.Options.string?(text) do
+      text
+      |> String.replace(~r/\s+/u, " ")
+      |> String.trim()
+    else
+      ""
+    end
   end
 
   @doc """
@@ -211,6 +236,8 @@ defmodule Text.Clean do
 
   * The text with non-printable control characters removed.
 
+  `""` is returned when `text` is not a valid UTF-8 string.
+
   ### Examples
 
       iex> Text.Clean.strip_control("hello\\u0007world")
@@ -221,8 +248,12 @@ defmodule Text.Clean do
 
   """
   @spec strip_control(String.t()) :: String.t()
-  def strip_control(text) when is_binary(text) do
-    String.replace(text, ~r/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/, "")
+  def strip_control(text) do
+    if Text.Options.string?(text) do
+      String.replace(text, ~r/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/, "")
+    else
+      ""
+    end
   end
 
   @doc """
@@ -237,7 +268,8 @@ defmodule Text.Clean do
 
   ### Returns
 
-  * The text in the requested normalization form.
+  * The text in the requested normalization form, or `""` when `text`
+    is not a valid UTF-8 string or `form` is not one of the four forms.
 
   ### Examples
 
@@ -247,15 +279,33 @@ defmodule Text.Clean do
 
   """
   @spec normalize(String.t(), :nfc | :nfd | :nfkc | :nfkd) :: String.t()
-  def normalize(text, form \\ :nfc) when is_binary(text) and form in [:nfc, :nfd, :nfkc, :nfkd] do
-    :unicode.characters_to_nfc_binary(text)
-    |> apply_form(form, text)
+  def normalize(text, form \\ :nfc) do
+    if Text.Options.string?(text) do
+      apply_form(text, form)
+    else
+      ""
+    end
   end
 
-  defp apply_form(_nfc, :nfc, original), do: :unicode.characters_to_nfc_binary(original)
-  defp apply_form(_nfc, :nfd, original), do: :unicode.characters_to_nfd_binary(original)
-  defp apply_form(_nfc, :nfkc, original), do: :unicode.characters_to_nfkc_binary(original)
-  defp apply_form(_nfc, :nfkd, original), do: :unicode.characters_to_nfkd_binary(original)
+  defp apply_form(text, :nfc) do
+    :unicode.characters_to_nfc_binary(text)
+  end
+
+  defp apply_form(text, :nfd) do
+    :unicode.characters_to_nfd_binary(text)
+  end
+
+  defp apply_form(text, :nfkc) do
+    :unicode.characters_to_nfkc_binary(text)
+  end
+
+  defp apply_form(text, :nfkd) do
+    :unicode.characters_to_nfkd_binary(text)
+  end
+
+  defp apply_form(_text, _form) do
+    ""
+  end
 
   @doc """
   Repairs the most common mojibake patterns.
@@ -275,6 +325,8 @@ defmodule Text.Clean do
 
   * The repaired string.
 
+  `""` is returned when `text` is not a valid UTF-8 string.
+
   ### Examples
 
       iex> Text.Clean.fix_mojibake("itâ€™s working")
@@ -285,10 +337,14 @@ defmodule Text.Clean do
 
   """
   @spec fix_mojibake(String.t()) :: String.t()
-  def fix_mojibake(text) when is_binary(text) do
-    Enum.reduce(@mojibake, text, fn {bad, good}, acc ->
-      String.replace(acc, bad, good)
-    end)
+  def fix_mojibake(text) do
+    if Text.Options.string?(text) do
+      Enum.reduce(@mojibake, text, fn {bad, good}, acc ->
+        String.replace(acc, bad, good)
+      end)
+    else
+      ""
+    end
   end
 
   @doc """
@@ -314,6 +370,8 @@ defmodule Text.Clean do
 
   * The transliterated ASCII string.
 
+  `""` is returned when `text` is not a valid UTF-8 string.
+
   ### Examples
 
       iex> Text.Clean.unaccent("naïve café résumé")
@@ -327,7 +385,13 @@ defmodule Text.Clean do
 
   """
   @spec unaccent(String.t()) :: String.t()
-  defdelegate unaccent(text), to: Unicode.Transform.LatinAscii, as: :transform
+  def unaccent(text) do
+    if Text.Options.string?(text) do
+      Unicode.Transform.LatinAscii.transform(text)
+    else
+      ""
+    end
+  end
 
   @doc """
   Applies the full cleanup pipeline.
@@ -356,9 +420,13 @@ defmodule Text.Clean do
   * `:unaccent` (default `false`) — apply `unaccent/1` (after the
     other steps) to fold accented Latin characters to ASCII.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
-  * The cleaned string.
+  * The cleaned string, or `""` when `text` is not a valid UTF-8
+    string.
 
   ### Examples
 
@@ -373,21 +441,39 @@ defmodule Text.Clean do
 
   """
   @spec clean(String.t(), keyword()) :: String.t()
-  def clean(text, options \\ []) when is_binary(text) do
-    text
-    |> maybe(Keyword.get(options, :strip_html, true), &strip_html/1)
-    |> maybe(Keyword.get(options, :fix_mojibake, true), &fix_mojibake/1)
-    |> maybe(Keyword.get(options, :strip_control, true), &strip_control/1)
-    |> maybe_normalize(Keyword.get(options, :normalize, :nfc))
-    |> maybe(Keyword.get(options, :collapse_whitespace, true), &collapse_whitespace/1)
-    |> maybe(Keyword.get(options, :unaccent, false), &unaccent/1)
+  def clean(text, options \\ []) do
+    if Text.Options.string?(text) do
+      clean_valid(text, Text.Options.keyword(options))
+    else
+      ""
+    end
   end
 
-  defp maybe(text, true, fun), do: fun.(text)
-  defp maybe(text, false, _fun), do: text
+  defp clean_valid(text, options) do
+    form = Text.Options.get(options, :normalize, :nfc, [false | @forms])
 
-  defp maybe_normalize(text, false), do: text
+    text
+    |> maybe(Text.Options.boolean(options, :strip_html, true), &strip_html/1)
+    |> maybe(Text.Options.boolean(options, :fix_mojibake, true), &fix_mojibake/1)
+    |> maybe(Text.Options.boolean(options, :strip_control, true), &strip_control/1)
+    |> maybe_normalize(form)
+    |> maybe(Text.Options.boolean(options, :collapse_whitespace, true), &collapse_whitespace/1)
+    |> maybe(Text.Options.boolean(options, :unaccent, false), &unaccent/1)
+  end
 
-  defp maybe_normalize(text, form) when form in [:nfc, :nfd, :nfkc, :nfkd],
-    do: normalize(text, form)
+  defp maybe(text, true, fun) do
+    fun.(text)
+  end
+
+  defp maybe(text, false, _fun) do
+    text
+  end
+
+  defp maybe_normalize(text, false) do
+    text
+  end
+
+  defp maybe_normalize(text, form) do
+    normalize(text, form)
+  end
 end

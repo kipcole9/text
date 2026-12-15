@@ -89,4 +89,40 @@ defmodule Text.PIITest do
       assert :phone in PII.types()
     end
   end
+
+  describe "invalid input" do
+    @text "mail alice@example.com or call +1-555-123-4567"
+
+    test "text that is not a valid UTF-8 string has no matches" do
+      for text <- [nil, 1, :x, %{}, ~c"abc", [], <<0xFF, 0xFE>>] do
+        assert PII.detect(text) == []
+        assert PII.redact(text) == ""
+      end
+    end
+
+    test "invalid options are ignored and the defaults apply" do
+      for options <- [
+            nil,
+            "x",
+            1,
+            [1, 2],
+            [types: "email"],
+            [placeholder: 1],
+            [placeholder: <<0xFF>>]
+          ] do
+        assert PII.redact(@text, options) == "mail [EMAIL] or call [PHONE]"
+      end
+    end
+
+    test "unknown entries in :types are ignored" do
+      assert PII.redact(@text, types: [:email, "phone", 1]) ==
+               "mail [EMAIL] or call +1-555-123-4567"
+    end
+
+    test "a placeholder function that returns anything but a string gets the default placeholder" do
+      for placeholder <- [fn _ -> nil end, fn _ -> <<0xFF>> end, fn _, _ -> "x" end] do
+        assert PII.redact(@text, placeholder: placeholder) == "mail [EMAIL] or call [PHONE]"
+      end
+    end
+  end
 end

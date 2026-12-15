@@ -108,4 +108,43 @@ defmodule Text.CleanTest do
       assert Clean.unaccent("こんにちは") == "こんにちは"
     end
   end
+
+  describe "invalid input" do
+    @invalid_text [nil, 1, 1.5, :x, %{}, {:a}, ~c"abc", [], <<0xFF, 0xFE>>, "abc" <> <<0xC3>>]
+
+    test "text that is not a valid UTF-8 string cleans to an empty string" do
+      for text <- @invalid_text do
+        assert Clean.strip_html(text) == ""
+        assert Clean.collapse_whitespace(text) == ""
+        assert Clean.strip_control(text) == ""
+        assert Clean.normalize(text) == ""
+        assert Clean.fix_mojibake(text) == ""
+        assert Clean.unaccent(text) == ""
+        assert Clean.clean(text) == ""
+      end
+    end
+
+    test "strip_html/1 removes a numeric entity for a surrogate or an out-of-range codepoint" do
+      assert Clean.strip_html("a&#55296;b&#xDFFF;c&#1114112;d") == "abcd"
+    end
+
+    test "normalize/2 with an unknown form is an empty string" do
+      for form <- [:bogus, nil, "nfc", 1] do
+        assert Clean.normalize("é", form) == ""
+      end
+    end
+
+    test "clean/2 ignores invalid options" do
+      for options <- [
+            nil,
+            "x",
+            1,
+            %{},
+            [1, 2],
+            [strip_html: "no", normalize: :bogus, unaccent: 1]
+          ] do
+        assert Clean.clean("<b>Café</b>  now", options) == "Café now"
+      end
+    end
+  end
 end

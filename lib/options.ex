@@ -23,6 +23,20 @@ defmodule Text.Options do
   end
 
   @doc false
+  @spec pairs(term()) :: [{term(), term()}]
+  def pairs(entries) when is_map(entries) do
+    Map.to_list(entries)
+  end
+
+  def pairs(entries) when is_list(entries) do
+    keep_tuples(entries, [])
+  end
+
+  def pairs(_other) do
+    []
+  end
+
+  @doc false
   @spec get(keyword(), atom(), term(), [term()] | (term() -> boolean())) :: term()
   def get(options, key, default, valid) do
     value = Keyword.get(options, key, default)
@@ -69,6 +83,18 @@ defmodule Text.Options do
   end
 
   defp keep_pairs(_end_of_list, acc) do
+    Enum.reverse(acc)
+  end
+
+  defp keep_tuples([{_key, _value} = pair | rest], acc) do
+    keep_tuples(rest, [pair | acc])
+  end
+
+  defp keep_tuples([_other | rest], acc) do
+    keep_tuples(rest, acc)
+  end
+
+  defp keep_tuples(_end_of_list, acc) do
     Enum.reverse(acc)
   end
 end

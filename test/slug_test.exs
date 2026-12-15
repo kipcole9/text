@@ -114,4 +114,30 @@ defmodule Text.SlugTest do
       assert Slug.slugify("...word...") == "word"
     end
   end
+
+  describe "slugify/2 — invalid input" do
+    test "text that is not a valid UTF-8 string slugifies to an empty string" do
+      for text <- [nil, 1, :x, %{}, ~c"abc", [], <<0xFF, 0xFE>>, "abc" <> <<0xC3>>] do
+        assert Slug.slugify(text) == ""
+      end
+    end
+
+    test "invalid options are ignored and the defaults apply" do
+      for options <- [
+            nil,
+            "x",
+            1,
+            [1, 2],
+            [separator: 1, transliterate: "no"],
+            [separator: <<0xFF>>]
+          ] do
+        assert Slug.slugify("Hello World", options) == "hello-world"
+      end
+    end
+
+    test "a separator is inserted as written, not read as a back-reference" do
+      assert Slug.slugify("Hello World", separator: "\\1") == "hello\\1world"
+      assert Slug.slugify("Hello World", separator: "\\0") == "hello\\0world"
+    end
+  end
 end

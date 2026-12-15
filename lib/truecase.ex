@@ -241,11 +241,15 @@ defmodule Text.Truecase do
   * `:capitalize_sentences` — if `true` (the default), capitalizes
     the first letter of each sentence after applying the lexicon.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
   * The text with proper nouns, acronyms, and brand names
     re-capitalized, sentence starts capitalized when requested,
-    and other words left as-is.
+    and other words left as-is. `""` is returned when `text` is not a
+    valid UTF-8 string.
 
   ### Examples
 
@@ -260,8 +264,16 @@ defmodule Text.Truecase do
 
   """
   @spec truecase(String.t(), keyword()) :: String.t()
-  def truecase(text, options \\ []) when is_binary(text) do
-    capitalize? = Keyword.get(options, :capitalize_sentences, true)
+  def truecase(text, options \\ []) do
+    if Text.Options.string?(text) do
+      truecase_valid(text, Text.Options.keyword(options))
+    else
+      ""
+    end
+  end
+
+  defp truecase_valid(text, options) do
+    capitalize? = Text.Options.boolean(options, :capitalize_sentences, true)
     lexicon = lexicon()
 
     base =
@@ -269,7 +281,11 @@ defmodule Text.Truecase do
         Map.get(lexicon, String.downcase(match), match)
       end)
 
-    if capitalize?, do: capitalize_sentences(base), else: base
+    if capitalize? do
+      capitalize_sentences(base)
+    else
+      base
+    end
   end
 
   @doc """
@@ -281,11 +297,13 @@ defmodule Text.Truecase do
   ### Arguments
 
   * `terms` is a map or keyword list of `lowercase => Canonical`
-    pairs.
+    pairs. Each key and value is a string or an atom.
 
   ### Returns
 
-  * `:ok` on success.
+  * `:ok`. Entries whose key or value is not a valid UTF-8 string or
+    an atom are ignored, as is a `terms` that is neither a map nor a
+    list.
 
   ### Examples
 
@@ -301,12 +319,40 @@ defmodule Text.Truecase do
   def add_terms(terms) do
     new_entries =
       terms
-      |> Enum.into(%{})
-      |> Map.new(fn {k, v} -> {String.downcase(to_string(k)), to_string(v)} end)
+      |> Text.Options.pairs()
+      |> Enum.flat_map(&term_entry/1)
+      |> Map.new()
 
     current = :persistent_term.get({__MODULE__, :extra}, %{})
     :persistent_term.put({__MODULE__, :extra}, Map.merge(current, new_entries))
     :ok
+  end
+
+  defp term_entry({key, value}) do
+    key = term_string(key)
+    value = term_string(value)
+
+    if is_nil(key) or is_nil(value) do
+      []
+    else
+      [{String.downcase(key), value}]
+    end
+  end
+
+  defp term_string(nil) do
+    nil
+  end
+
+  defp term_string(term) when is_atom(term) do
+    Atom.to_string(term)
+  end
+
+  defp term_string(term) do
+    if Text.Options.string?(term) do
+      term
+    else
+      nil
+    end
   end
 
   defp lexicon do

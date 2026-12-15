@@ -59,11 +59,15 @@ defmodule Text.Slug do
     When `false`, non-Latin characters are dropped during the ASCII
     folding step.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
   * A non-empty lowercase ASCII string. Returns `""` if the input has
     no characters that survive the pipeline (e.g. all-emoji input
-    with `transliterate: false`).
+    with `transliterate: false`), or if `text` is not a valid UTF-8
+    string.
 
   ### Examples
 
@@ -93,9 +97,17 @@ defmodule Text.Slug do
 
   """
   @spec slugify(String.t(), keyword()) :: String.t()
-  def slugify(text, options \\ []) when is_binary(text) do
-    separator = Keyword.get(options, :separator, @default_separator)
-    transliterate? = Keyword.get(options, :transliterate, true)
+  def slugify(text, options \\ []) do
+    if Text.Options.string?(text) do
+      slugify_valid(text, Text.Options.keyword(options))
+    else
+      ""
+    end
+  end
+
+  defp slugify_valid(text, options) do
+    separator = Text.Options.get(options, :separator, @default_separator, &Text.Options.string?/1)
+    transliterate? = Text.Options.boolean(options, :transliterate, true)
 
     text
     |> maybe_transliterate(transliterate?)
@@ -195,8 +207,10 @@ defmodule Text.Slug do
 
   # ---- separator handling -----------------------------------------------
 
+  # A function replacement, so that a separator such as `"\\1"` is
+  # inserted as written rather than read as a back-reference.
   defp replace_non_word(text, separator) do
-    Regex.replace(~r/[^a-z0-9]+/u, text, separator)
+    Regex.replace(~r/[^a-z0-9]+/u, text, fn _match -> separator end)
   end
 
   defp trim_separator(text, ""), do: text

@@ -76,12 +76,16 @@ defmodule Text.PII do
   * `:types` is the list of detector types to run. Default is all
     types from `types/0`. Pass `[:email, :phone]` to limit detection.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
   * A list of maps `%{type: atom, value: String.t(), start: integer, length: integer}`
     sorted by `:start`. The `:start` is a byte offset, suitable for
     `String.slice/3`. Credit-card matches are filtered to only those
-    that pass the Luhn check.
+    that pass the Luhn check. `[]` is returned when `text` is not a
+    valid UTF-8 string.
 
   ### Examples
 
@@ -96,8 +100,16 @@ defmodule Text.PII do
   @spec detect(String.t(), keyword()) :: [
           %{type: atom(), value: String.t(), start: non_neg_integer(), length: pos_integer()}
         ]
-  def detect(text, options \\ []) when is_binary(text) do
-    requested = Keyword.get(options, :types, types())
+  def detect(text, options \\ []) do
+    if Text.Options.string?(text) do
+      detect_valid(text, Text.Options.keyword(options))
+    else
+      []
+    end
+  end
+
+  defp detect_valid(text, options) do
+    requested = Text.Options.get(options, :types, types(), &is_list/1)
 
     patterns()
     |> Enum.filter(fn {type, _} -> type in requested end)
@@ -128,11 +140,18 @@ defmodule Text.PII do
     function `(type :: atom -> String.t())` returning the
     placeholder for each match type. The default is
     `fn type -> "[" <> String.upcase(to_string(type)) <> "]" end`.
+    A match whose placeholder function returns anything but a valid
+    UTF-8 string gets the default placeholder, so the match is never
+    left in the text.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
   * The text with every detected match replaced by the configured
     placeholder. If matches overlap, the earlier-starting match wins.
+    `""` is returned when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -145,21 +164,47 @@ defmodule Text.PII do
 
   """
   @spec redact(String.t(), keyword()) :: String.t()
-  def redact(text, options \\ []) when is_binary(text) do
-    placeholder_fun = build_placeholder(Keyword.get(options, :placeholder))
-    matches = detect(text, options)
+  def redact(text, options \\ []) do
+    if Text.Options.string?(text) do
+      redact_valid(text, Text.Options.keyword(options))
+    else
+      ""
+    end
+  end
+
+  defp redact_valid(text, options) do
+    placeholder = Keyword.get(options, :placeholder)
+    matches = detect_valid(text, options)
 
     matches
     |> Enum.reverse()
     |> Enum.reduce(text, fn %{type: type, start: s, length: l}, acc ->
       <<head::binary-size(^s), _::binary-size(^l), tail::binary>> = acc
-      head <> placeholder_fun.(type) <> tail
+      head <> placeholder_for(placeholder, type) <> tail
     end)
   end
 
-  defp build_placeholder(nil), do: fn type -> "[#{String.upcase(to_string(type))}]" end
-  defp build_placeholder(str) when is_binary(str), do: fn _ -> str end
-  defp build_placeholder(fun) when is_function(fun, 1), do: fun
+  defp placeholder_for(placeholder, type) when is_function(placeholder, 1) do
+    result = placeholder.(type)
+
+    if Text.Options.string?(result) do
+      result
+    else
+      default_placeholder(type)
+    end
+  end
+
+  defp placeholder_for(placeholder, type) do
+    if Text.Options.string?(placeholder) do
+      placeholder
+    else
+      default_placeholder(type)
+    end
+  end
+
+  defp default_placeholder(type) do
+    "[" <> String.upcase(Atom.to_string(type)) <> "]"
+  end
 
   defp keep_match?(%{value: value}, :credit_card), do: luhn_valid?(value)
   defp keep_match?(_match, _type), do: true
