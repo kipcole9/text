@@ -16,6 +16,10 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 * [ ] **Bad-input audit of the public modules** — every public function returns a value rather than raising on `nil`, invalid UTF-8, wrong types or bad options. Done for `Text.Extract`, `Text.Language` and the fastText dictionary decoder; the other modules are next.
 
+## Blocked
+
+* [ ] **Remove the `CFLAGS: -Wno-template-body` CI workaround** — it lets `exla` 1.1.0 build on the `ubuntu-26.04` runner's gcc. Blocked on an `exla` release that allows `xla` 0.12 (merged on Nx `main` in 3be9b10); then update the lock and drop the line from `ci.yml`.
+
 ## Deferred
 
 ### Optional ML extensions (Bumblebee)

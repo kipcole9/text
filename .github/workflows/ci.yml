@@ -12,6 +12,15 @@ on:
 
 env:
   MIX_ENV: test
+  # exla 1.1.0 builds against xla 0.11, whose tsl/concurrency/future.h
+  # the runner's gcc rejects with -Wtemplate-body. xla 0.12.0 patches the
+  # header, but exla 1.1.0 requires xla ~> 0.11.0. Remove this once an
+  # exla release that allows xla 0.12 is on hex (Nx main, 3be9b10).
+  # Set for the whole workflow so the dev (dialyzer) and release (docs)
+  # builds of exla get it too. exla is the only dependency that builds
+  # with CFLAGS here; enabling UNICODE_STRING_NIF or CLDR_TRANSFORM_NIF
+  # would let this replace their `CFLAGS ?=` defaults (-O3).
+  CFLAGS: -Wno-template-body
 
 permissions:
   contents: read
