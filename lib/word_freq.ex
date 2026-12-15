@@ -82,11 +82,14 @@ defmodule Text.WordFreq do
 
   ### Options
 
-  * `:language` is the language. The default is `:en`.
+  * `:language` is the language. The default is `:en`. A language
+    with no frequency table, bundled or in the cache directory, is
+    treated as an empty table.
 
   ### Returns
 
-  * A non-negative integer count. Returns `0` for unknown words.
+  * A non-negative integer count. Returns `0` for unknown words, and
+    for a `word` that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -98,9 +101,11 @@ defmodule Text.WordFreq do
 
   """
   @spec count(String.t(), keyword()) :: non_neg_integer()
-  def count(word, options \\ []) when is_binary(word) do
-    %{counts: counts} = data_for(language_input(options))
-    Map.get(counts, String.downcase(word), 0)
+  def count(word, options \\ []) do
+    case word_table(word, options) do
+      {:ok, word, %{counts: counts}} -> Map.get(counts, word, 0)
+      :error -> 0
+    end
   end
 
   @doc """
@@ -113,11 +118,14 @@ defmodule Text.WordFreq do
 
   ### Options
 
-  * `:language` is the language. The default is `:en`.
+  * `:language` is the language. The default is `:en`. A language
+    with no frequency table, bundled or in the cache directory, is
+    treated as an empty table.
 
   ### Returns
 
-  * A float between `0.0` and `1.0`. Returns `0.0` for unknown words.
+  * A float between `0.0` and `1.0`. Returns `0.0` for unknown words,
+    and for a `word` that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -129,15 +137,19 @@ defmodule Text.WordFreq do
 
   """
   @spec frequency(String.t(), keyword()) :: float()
-  def frequency(word, options \\ []) when is_binary(word) do
-    %{counts: counts, total: total} = data_for(language_input(options))
-
-    case Map.get(counts, String.downcase(word)) do
-      nil -> 0.0
-      0 -> 0.0
-      n when total > 0 -> n / total
-      _ -> 0.0
+  def frequency(word, options \\ []) do
+    case word_table(word, options) do
+      {:ok, word, %{counts: counts, total: total}} -> share(Map.get(counts, word), total)
+      :error -> 0.0
     end
+  end
+
+  defp share(count, total) when is_integer(count) and count > 0 and total > 0 do
+    count / total
+  end
+
+  defp share(_count, _total) do
+    0.0
   end
 
   @doc """
@@ -149,11 +161,14 @@ defmodule Text.WordFreq do
 
   ### Options
 
-  * `:language` is the language. The default is `:en`.
+  * `:language` is the language. The default is `:en`. A language
+    with no frequency table, bundled or in the cache directory, is
+    treated as an empty table.
 
   ### Returns
 
-  * A float Zipf score, or `0.0` for unknown words.
+  * A float Zipf score, or `0.0` for unknown words and for a `word`
+    that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -165,7 +180,7 @@ defmodule Text.WordFreq do
 
   """
   @spec zipf(String.t(), keyword()) :: float()
-  def zipf(word, options \\ []) when is_binary(word) do
+  def zipf(word, options \\ []) do
     case frequency(word, options) do
       f when f == 0.0 -> 0.0
       f -> :math.log10(f) + 9
@@ -183,11 +198,14 @@ defmodule Text.WordFreq do
 
   ### Options
 
-  * `:language` is the language. The default is `:en`.
+  * `:language` is the language. The default is `:en`. A language
+    with no frequency table, bundled or in the cache directory, is
+    treated as an empty table.
 
   ### Returns
 
-  * A positive integer rank, or `nil` for unknown words.
+  * A positive integer rank, or `nil` for unknown words and for a
+    `word` that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -199,9 +217,11 @@ defmodule Text.WordFreq do
 
   """
   @spec rank(String.t(), keyword()) :: pos_integer() | nil
-  def rank(word, options \\ []) when is_binary(word) do
-    %{ranks: ranks} = data_for(language_input(options))
-    Map.get(ranks, String.downcase(word))
+  def rank(word, options \\ []) do
+    case word_table(word, options) do
+      {:ok, word, %{ranks: ranks}} -> Map.get(ranks, word)
+      :error -> nil
+    end
   end
 
   @doc """
@@ -213,11 +233,14 @@ defmodule Text.WordFreq do
 
   ### Options
 
-  * `:language` is the language. The default is `:en`.
+  * `:language` is the language. The default is `:en`. A language
+    with no frequency table, bundled or in the cache directory, is
+    treated as an empty table.
 
   ### Returns
 
   * A list of `{word, count}` tuples, ordered by descending count.
+    `[]` when `n` is not a positive integer.
 
   ### Examples
 
@@ -227,9 +250,17 @@ defmodule Text.WordFreq do
 
   """
   @spec top(pos_integer(), keyword()) :: [{String.t(), pos_integer()}]
-  def top(n, options \\ []) when is_integer(n) and n > 0 do
-    %{ordered: ordered} = data_for(language_input(options))
-    Enum.take(ordered, n)
+  def top(n, options \\ [])
+
+  def top(n, options) when is_integer(n) and n > 0 do
+    case table(options) do
+      {:ok, %{ordered: ordered}} -> Enum.take(ordered, n)
+      :error -> []
+    end
+  end
+
+  def top(_n, _options) do
+    []
   end
 
   @doc """
@@ -241,11 +272,14 @@ defmodule Text.WordFreq do
 
   ### Options
 
-  * `:language` is the language. The default is `:en`.
+  * `:language` is the language. The default is `:en`. A language
+    with no frequency table, bundled or in the cache directory, is
+    treated as an empty table.
 
   ### Returns
 
-  * The number of distinct words in the loaded frequency table.
+  * The number of distinct words in the loaded frequency table, or
+    `0` for a language with no table.
 
   ### Examples
 
@@ -255,8 +289,22 @@ defmodule Text.WordFreq do
   """
   @spec vocabulary_size(keyword()) :: non_neg_integer()
   def vocabulary_size(options \\ []) do
-    %{counts: counts} = data_for(language_input(options))
-    map_size(counts)
+    case table(options) do
+      {:ok, %{counts: counts}} -> map_size(counts)
+      :error -> 0
+    end
+  end
+
+  # The word-to-count map for the `:language` in `options`, resolved
+  # once so that a caller making many lookups (`Text.Spell`) does not
+  # resolve the table for each.
+  @doc false
+  @spec counts(keyword()) :: %{optional(String.t()) => non_neg_integer()}
+  def counts(options) do
+    case table(options) do
+      {:ok, %{counts: counts}} -> counts
+      :error -> %{}
+    end
   end
 
   @doc """
@@ -286,7 +334,11 @@ defmodule Text.WordFreq do
 
   ### Returns
 
-  * `:ok` on success.
+  * `:ok` on success, or
+
+  * `{:error, exception}` when no table is found for `language`, or
+    `tsv_path` cannot be read. Lines that are not `word<TAB>count`
+    with a valid UTF-8 word are skipped.
 
   ### Examples
 
@@ -299,40 +351,70 @@ defmodule Text.WordFreq do
   ```
 
   """
-  @spec load_language(atom() | String.t() | struct()) :: :ok
+  @spec load_language(atom() | String.t() | struct()) :: :ok | {:error, Exception.t()}
   def load_language(language) do
-    data = fetch_and_parse(language)
-    cache_put(language, data)
-    cache_put(lang_key(language), data)
-    :ok
+    with {:ok, data} <- fetch_and_parse_key(lang_key(language)) do
+      cache_put(language, data)
+      cache_put(lang_key(language), data)
+      :ok
+    end
   end
 
-  @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok
-  def load_language(language, tsv_path) when is_binary(tsv_path) do
-    data = parse_tsv(File.read!(tsv_path))
-    cache_put(language, data)
-    :ok
+  @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok | {:error, Exception.t()}
+  def load_language(language, tsv_path) do
+    with {:ok, data} <- read_table(tsv_path) do
+      cache_put(language, data)
+      :ok
+    end
   end
 
-  defp language_input(options), do: Keyword.get(options, :language, :en)
+  defp word_table(word, options) do
+    if Text.Options.string?(word) do
+      word_in_table(String.downcase(word), table(options))
+    else
+      :error
+    end
+  end
+
+  defp word_in_table(word, {:ok, data}) do
+    {:ok, word, data}
+  end
+
+  defp word_in_table(_word, :error) do
+    :error
+  end
+
+  defp table(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.language()
+    |> data_for()
+  end
 
   defp data_for(input) do
     case lookup_cached(input) do
+      {:ok, data} -> {:ok, data}
+      :error -> data_for_key(lang_key(input))
+    end
+  end
+
+  defp data_for_key(key) do
+    case lookup_cached(key) do
+      {:ok, data} -> {:ok, data}
+      :error -> load_and_cache(key)
+    end
+  end
+
+  # A language with no table is not cached, so it is looked up again on
+  # the next call; nothing is written for it.
+  defp load_and_cache(key) do
+    case load_for_key(key) do
       {:ok, data} ->
-        data
+        cache_put(key, data)
+        {:ok, data}
 
-      :error ->
-        key = lang_key(input)
-
-        case lookup_cached(key) do
-          {:ok, data} ->
-            data
-
-          :error ->
-            data = load_for_key(key)
-            cache_put(key, data)
-            data
-        end
+      {:error, _exception} ->
+        :error
     end
   end
 
@@ -344,28 +426,33 @@ defmodule Text.WordFreq do
   # significantly. First-call parsing is a one-shot ~30 ms.
   defp load_for_key(lang_key) do
     if lang_key in @bundled_langs do
-      Path.join(:code.priv_dir(:text), "wordfreq/#{lang_key}.tsv")
-      |> File.read!()
-      |> parse_tsv()
+      :text
+      |> :code.priv_dir()
+      |> Path.join("wordfreq/#{lang_key}.tsv")
+      |> read_table()
     else
       fetch_and_parse_key(lang_key)
     end
   end
 
-  defp fetch_and_parse(input) do
-    fetch_and_parse_key(lang_key(input))
+  defp fetch_and_parse_key(lang_key) do
+    with {:ok, path} <- Data.fetch(:wordfreq, "#{lang_key}.tsv") do
+      read_table(path)
+    end
   end
 
-  defp fetch_and_parse_key(lang_key) do
-    filename = "#{lang_key}.tsv"
+  defp read_table(path) when is_binary(path) do
+    case File.read(path) do
+      {:ok, content} ->
+        {:ok, parse_tsv(content)}
 
-    case Data.fetch(:wordfreq, filename) do
-      {:ok, path} ->
-        parse_tsv(File.read!(path))
-
-      {:error, error} ->
-        raise error
+      {:error, reason} ->
+        {:error, File.Error.exception(reason: reason, action: "read file", path: path)}
     end
+  end
+
+  defp read_table(path) do
+    {:error, ArgumentError.exception("expected a file path, got: #{inspect(path)}")}
   end
 
   defp lookup_cached(key) do
@@ -409,14 +496,24 @@ defmodule Text.WordFreq do
 
   defp parse_line(line) do
     case String.split(line, "\t", parts: 2) do
-      [word, count_str] ->
-        case Integer.parse(count_str) do
-          {count, _rest} -> {String.downcase(word), count}
-          :error -> nil
-        end
-
-      _ ->
-        nil
+      [word, count_string] -> parse_entry(word, count_string)
+      _other -> nil
     end
+  end
+
+  defp parse_entry(word, count_string) do
+    if String.valid?(word) do
+      parse_count(String.downcase(word), Integer.parse(count_string))
+    else
+      nil
+    end
+  end
+
+  defp parse_count(word, {count, _rest}) when count >= 0 do
+    {word, count}
+  end
+
+  defp parse_count(_word, _other) do
+    nil
   end
 end

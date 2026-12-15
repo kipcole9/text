@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Clean`, `Text.Slug`, `Text.Truecase` and `Text.PII` return `""` or `[]` for text that is not a valid UTF-8 string and ignore invalid options. `strip_html/1` no longer raises on a surrogate entity such as `&#55296;`, and a `:placeholder` function returning a non-string gets the default placeholder.
 
+* `Text.Spell`, `Text.WordFreq`, `Text.Lemma` and `Text.Hyphenation` return their empty values for invalid input, and a language with no data is an empty table instead of raising `ArgumentError`. Their `load_language` functions return `{:error, exception}` rather than raising.
+
+* `Text.Spell` (above 20 graphemes) and `Text.Hyphenation` (above 128 codepoints) leave over-long words unchanged instead of running for seconds, and `Text.Spell` resolves its frequency table once per call, which makes correction 2–6 times faster.
+
 * `Text.Distance` returns `nil` for an argument that is not a valid UTF-8 string, and `hamming/2` returns `nil` for strings of unequal length instead of raising `ArgumentError`. Their specs now include `nil`.
 
 * `Text.Similarity` returns `0.0`, and `Text.Phonetic` encoders `""` (or `{"", ""}`) and `false`, for invalid input; invalid `:n`, `:max_length`, `:prefix_scale` and `:max_prefix_length` values take the default.

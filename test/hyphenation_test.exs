@@ -66,12 +66,29 @@ defmodule Text.HyphenationTest do
   end
 
   describe "load_language/3" do
-    test "raises for unknown language with auto-download disabled" do
+    test "an unknown language has no break points with auto-download disabled" do
       Application.delete_env(:text, :auto_download_hyphenation_data)
 
-      assert_raise ArgumentError, ~r/auto_download_hyphenation_data/, fn ->
-        Hyphenation.points("hello", language: :nonexistent_xyz)
-      end
+      assert Hyphenation.points("hello", language: :nonexistent_xyz) == []
+      assert Hyphenation.hyphenate("hello", language: :nonexistent_xyz) == "hello"
+      assert Hyphenation.count("hello", language: :nonexistent_xyz) == 1
+    end
+
+    test "returns errors for a path it cannot read, a non-atom language or invalid UTF-8" do
+      assert {:error, %File.Error{reason: :enoent}} =
+               Hyphenation.load_language(:xx_test, "/definitely/not/a/path.tex")
+
+      assert {:error, %ArgumentError{}} = Hyphenation.load_language(:xx_test, nil, [])
+      assert {:error, %ArgumentError{}} = Hyphenation.load_language("en", [])
+      assert {:error, %ArgumentError{}} = Hyphenation.load_language(nil)
+    end
+
+    @tag :tmp_dir
+    test "returns an error for a pattern file that is not valid UTF-8", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "hyph-xx.tex")
+      File.write!(path, "\\patterns{" <> <<0xFF>> <> "1a}")
+
+      assert {:error, %ArgumentError{}} = Hyphenation.load_language(:xx_invalid_test, path)
     end
 
     test "loaded language is registered and queryable" do
@@ -175,13 +192,54 @@ defmodule Text.HyphenationTest do
       assert Hyphenation.points("hyphenation", language: :de) |> is_list()
     end
 
-    test "missing language with auto-download disabled raises with config hint" do
+    test "load_language/1 returns the config hint with auto-download disabled" do
       Application.delete_env(:text, :auto_download_hyphenation_data)
 
-      # Use a unique language atom that isn't pre-cached from another test.
-      assert_raise ArgumentError, ~r/auto_download_hyphenation_data/, fn ->
-        Hyphenation.points("foo", language: :"missing-#{System.unique_integer([:positive])}")
+      # A unique language atom that is not cached by another test.
+      language = :"missing-#{System.unique_integer([:positive])}"
+
+      assert {:error, %ArgumentError{message: message}} = Hyphenation.load_language(language)
+      assert message =~ "auto_download_hyphenation_data"
+    end
+  end
+
+  describe "invalid input" do
+    test "a word that is not a valid UTF-8 string has no break points" do
+      for word <- [nil, 1, :x, %{}, ~c"hyphenation", [], <<0xFF, 0xFE>>] do
+        assert Hyphenation.points(word) == []
+        assert Hyphenation.hyphenate(word) == ""
+        assert Hyphenation.count(word) == 0
       end
+    end
+
+    test "a word longer than the limit is returned unchanged, quickly" do
+      word = String.duplicate("hyphenation", 1000)
+
+      {microseconds, result} = :timer.tc(fn -> Hyphenation.hyphenate(word) end)
+
+      assert result == word
+      assert Hyphenation.points(word) == []
+      assert Hyphenation.count(word) == 1
+      assert microseconds < 100_000
+    end
+
+    test "invalid options are ignored and the defaults apply" do
+      for options <- [
+            nil,
+            "x",
+            1,
+            [1, 2],
+            [left_min: -1],
+            [right_min: "3"],
+            [hyphen: 1],
+            [hyphen: <<0xFF>>],
+            [language: %{}]
+          ] do
+        assert Hyphenation.hyphenate("hyphenation", options) ==
+                 Hyphenation.hyphenate("hyphenation")
+      end
+
+      assert Hyphenation.count("hyphenation", left_min: "x") == Hyphenation.count("hyphenation")
     end
   end
 end

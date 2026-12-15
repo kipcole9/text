@@ -40,10 +40,22 @@ defmodule Text.WordFreqTest do
     assert WordFreq.vocabulary_size() == 30_000
   end
 
-  test "unknown language raises with helpful message" do
-    assert_raise ArgumentError, ~r/could not locate/, fn ->
-      WordFreq.count("hello", language: :"unloaded-#{System.unique_integer([:positive])}")
-    end
+  test "a language with no table is an empty table" do
+    language = "unloaded-#{System.unique_integer([:positive])}"
+
+    assert WordFreq.count("hello", language: language) == 0
+    assert WordFreq.frequency("hello", language: language) == 0.0
+    assert WordFreq.zipf("hello", language: language) == 0.0
+    assert WordFreq.rank("hello", language: language) == nil
+    assert WordFreq.top(5, language: language) == []
+    assert WordFreq.vocabulary_size(language: language) == 0
+  end
+
+  test "load_language/1 returns the helpful error for a language with no table" do
+    language = "unloaded-#{System.unique_integer([:positive])}"
+
+    assert {:error, %ArgumentError{message: message}} = WordFreq.load_language(language)
+    assert message =~ "could not locate"
   end
 
   test "language input accepts atom, string, and BCP-47" do
@@ -71,6 +83,47 @@ defmodule Text.WordFreqTest do
         zipf = WordFreq.zipf(top, language: lang)
         assert zipf > 5.0, "expected #{lang} top word #{top} to have zipf > 5.0, got #{zipf}"
       end
+    end
+  end
+
+  describe "invalid input" do
+    test "a word that is not a valid UTF-8 string is unknown" do
+      for word <- [nil, 1, :x, %{}, ~c"the", [], <<0xFF, 0xFE>>] do
+        assert WordFreq.count(word) == 0
+        assert WordFreq.frequency(word) == 0.0
+        assert WordFreq.zipf(word) == 0.0
+        assert WordFreq.rank(word) == nil
+      end
+    end
+
+    test "top/2 with an n that is not a positive integer is empty" do
+      for n <- [0, -1, 1.5, nil, "5"] do
+        assert WordFreq.top(n) == []
+      end
+    end
+
+    test "invalid options take the default language" do
+      for options <- [nil, "x", 1, [1, 2], [language: %{}], [language: nil], [language: 1]] do
+        assert WordFreq.count("the", options) == WordFreq.count("the")
+        assert WordFreq.vocabulary_size(options) == WordFreq.vocabulary_size()
+      end
+    end
+
+    test "load_language/2 returns an error for a path it cannot read" do
+      assert {:error, %File.Error{reason: :enoent}} =
+               WordFreq.load_language(:xx_test, "/definitely/not/a/path.tsv")
+
+      assert {:error, %ArgumentError{}} = WordFreq.load_language(:xx_test, nil)
+    end
+
+    @tag :tmp_dir
+    test "load_language/2 skips lines that are not a valid word and count", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "table.tsv")
+      File.write!(path, "good\t10\n" <> <<0xFF>> <> "\t5\nnocount\nbad\tx\nneg\t-3\n")
+
+      assert WordFreq.load_language(:xx_skip_test, path) == :ok
+      assert WordFreq.vocabulary_size(language: :xx_skip_test) == 1
+      assert WordFreq.count("good", language: :xx_skip_test) == 10
     end
   end
 end

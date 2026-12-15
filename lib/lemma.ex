@@ -41,8 +41,9 @@ defmodule Text.Lemma do
 
   * Set `config :text, auto_download_lemma_data: true` and let the
     first lookup for an uncached language fetch from upstream
-    automatically. Without that flag, calls for an uncached
-    language raise an `ArgumentError` explaining the situation.
+    automatically. Without that flag, an uncached language has no
+    lemmas, so words are returned unchanged, and `load_language/1`
+    returns an error explaining the situation.
 
   * Drop the `lemmatization-<lang>.txt` file into the configured
     cache directory yourself, or call `load_language/2` with an
@@ -57,6 +58,12 @@ defmodule Text.Lemma do
   Lookup is case-insensitive on the input; the returned lemma uses
   the casing of the dictionary entry. Unknown words are returned
   unchanged.
+
+  ### Invalid input
+
+  Text that is not a valid UTF-8 string lemmatizes to `""` and is not
+  `known?/2`. Unknown options, and options with an invalid value, are
+  ignored and the default applies.
 
   """
 
@@ -81,7 +88,8 @@ defmodule Text.Lemma do
 
   ### Returns
 
-  * The lemma if known, otherwise the input unchanged.
+  * The lemma if known, otherwise the input unchanged. `""` when
+    `word` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -96,10 +104,12 @@ defmodule Text.Lemma do
 
   """
   @spec lemmatize(String.t(), keyword()) :: String.t()
-  def lemmatize(word, options \\ []) when is_binary(word) do
-    %{forms: forms} = data_for(language_input(options))
-    key = String.downcase(word)
-    Map.get(forms, key, word)
+  def lemmatize(word, options \\ []) do
+    if Text.Options.string?(word) do
+      Map.get(forms(options), String.downcase(word), word)
+    else
+      ""
+    end
   end
 
   @doc """
@@ -116,7 +126,8 @@ defmodule Text.Lemma do
   ### Returns
 
   * A string with each word replaced by its lemma. Whitespace and
-    surrounding punctuation are preserved as-is.
+    surrounding punctuation are preserved as-is. `""` when `text` is
+    not a valid UTF-8 string.
 
   ### Examples
 
@@ -125,10 +136,16 @@ defmodule Text.Lemma do
 
   """
   @spec lemmatize_text(String.t(), keyword()) :: String.t()
-  def lemmatize_text(text, options \\ []) when is_binary(text) do
-    Regex.replace(~r/[\p{L}'-]+/u, text, fn match ->
-      lemmatize(match, options)
-    end)
+  def lemmatize_text(text, options \\ []) do
+    if Text.Options.string?(text) do
+      forms = forms(options)
+
+      Regex.replace(~r/[\p{L}'-]+/u, text, fn match ->
+        Map.get(forms, String.downcase(match), match)
+      end)
+    else
+      ""
+    end
   end
 
   @doc """
@@ -148,6 +165,7 @@ defmodule Text.Lemma do
     dictionary, `false` otherwise. A word that *is* its own lemma
     only returns true if it also appears as an inflected form
     (e.g. `runs` is a form of `run`; `run` itself may not be a key).
+    `false` when `word` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -159,9 +177,8 @@ defmodule Text.Lemma do
 
   """
   @spec known?(String.t(), keyword()) :: boolean()
-  def known?(word, options \\ []) when is_binary(word) do
-    %{forms: forms} = data_for(language_input(options))
-    Map.has_key?(forms, String.downcase(word))
+  def known?(word, options \\ []) do
+    Text.Options.string?(word) and Map.has_key?(forms(options), String.downcase(word))
   end
 
   @doc """
@@ -190,7 +207,11 @@ defmodule Text.Lemma do
 
   ### Returns
 
-  * `:ok` on success.
+  * `:ok` on success, or
+
+  * `{:error, exception}` when no dictionary is found for `language`,
+    or `tsv_path` cannot be read. Lines that are not `lemma<TAB>form`
+    of valid UTF-8 strings are skipped.
 
   ### Examples
 
@@ -203,70 +224,96 @@ defmodule Text.Lemma do
   ```
 
   """
-  @spec load_language(atom() | String.t() | struct()) :: :ok
+  @spec load_language(atom() | String.t() | struct()) :: :ok | {:error, Exception.t()}
   def load_language(language) do
-    data = fetch_and_parse(language)
-    cache_put(language, data)
-    cache_put(lang_key(language), data)
-    :ok
+    with {:ok, data} <- fetch_and_parse_key(lang_key(language)) do
+      cache_put(language, data)
+      cache_put(lang_key(language), data)
+      :ok
+    end
   end
 
-  @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok
-  def load_language(language, tsv_path) when is_binary(tsv_path) do
-    data = parse_tsv(File.read!(tsv_path))
-    cache_put(language, data)
-    :ok
+  @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok | {:error, Exception.t()}
+  def load_language(language, tsv_path) do
+    with {:ok, data} <- read_table(tsv_path) do
+      cache_put(language, data)
+      :ok
+    end
   end
 
-  defp language_input(options), do: Keyword.get(options, :language, :en)
+  # The form-to-lemma map for the `:language` in `options`, or an empty
+  # map when the language has no dictionary.
+  defp forms(options) do
+    language =
+      options
+      |> Text.Options.keyword()
+      |> Text.Options.language()
+
+    case data_for(language) do
+      {:ok, %{forms: forms}} -> forms
+      :error -> %{}
+    end
+  end
 
   defp data_for(input) do
     case lookup_cached(input) do
+      {:ok, data} -> {:ok, data}
+      :error -> data_for_key(lang_key(input))
+    end
+  end
+
+  defp data_for_key(key) do
+    case lookup_cached(key) do
+      {:ok, data} -> {:ok, data}
+      :error -> load_and_cache(key)
+    end
+  end
+
+  # A language with no dictionary is not cached, so it is looked up
+  # again on the next call; nothing is written for it.
+  defp load_and_cache(key) do
+    case load_for_key(key) do
       {:ok, data} ->
-        data
+        cache_put(key, data)
+        {:ok, data}
 
-      :error ->
-        key = lang_key(input)
-
-        case lookup_cached(key) do
-          {:ok, data} ->
-            data
-
-          :error ->
-            data = load_for_key(key)
-            cache_put(key, data)
-            data
-        end
+      {:error, _exception} ->
+        :error
     end
   end
 
   defp load_for_key("en") do
-    @data_path
-    |> Path.relative_to("priv")
-    |> then(&Path.join(:code.priv_dir(:text), &1))
-    |> File.read!()
-    |> parse_tsv()
+    :text
+    |> :code.priv_dir()
+    |> Path.join(Path.relative_to(@data_path, "priv"))
+    |> read_table()
   end
 
   defp load_for_key(lang_key) do
     fetch_and_parse_key(lang_key)
   end
 
-  defp fetch_and_parse(input) do
-    fetch_and_parse_key(lang_key(input))
-  end
-
   defp fetch_and_parse_key(lang_key) do
     filename = "lemmatization-#{lang_key}.txt"
     url = @lemma_url_base <> filename
 
-    case Data.fetch(:lemma, filename, url: url) do
-      {:ok, path} ->
-        parse_tsv(File.read!(path))
-
-      {:error, error} ->
-        raise error
+    with {:ok, path} <- Data.fetch(:lemma, filename, url: url) do
+      read_table(path)
     end
+  end
+
+  defp read_table(path) when is_binary(path) do
+    case File.read(path) do
+      {:ok, content} ->
+        {:ok, parse_tsv(content)}
+
+      {:error, reason} ->
+        {:error, File.Error.exception(reason: reason, action: "read file", path: path)}
+    end
+  end
+
+  defp read_table(path) do
+    {:error, ArgumentError.exception("expected a file path, got: #{inspect(path)}")}
   end
 
   defp lookup_cached(key) do
@@ -291,13 +338,23 @@ defmodule Text.Lemma do
       content
       |> String.replace_prefix("﻿", "")
       |> String.split(~r/\r?\n/, trim: true)
-      |> Enum.reduce(%{}, fn line, acc ->
-        case String.split(line, "\t", parts: 2) do
-          [lemma, form] -> Map.put(acc, String.downcase(form), lemma)
-          _ -> acc
-        end
-      end)
+      |> Enum.reduce(%{}, &put_entry/2)
 
     %{forms: forms}
+  end
+
+  defp put_entry(line, forms) do
+    case String.split(line, "\t", parts: 2) do
+      [lemma, form] -> put_form(forms, lemma, form)
+      _other -> forms
+    end
+  end
+
+  defp put_form(forms, lemma, form) do
+    if String.valid?(lemma) and String.valid?(form) do
+      Map.put(forms, String.downcase(form), lemma)
+    else
+      forms
+    end
   end
 end

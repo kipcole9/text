@@ -1,4 +1,8 @@
 defmodule Text.Hyphenation do
+  # The longest word, in codepoints, that is hyphenated; see "Long
+  # words" below. A 128-codepoint word takes a few milliseconds.
+  @max_word_length 128
+
   @moduledoc """
   Hyphenation via Liang's algorithm with TeX hyphenation patterns.
 
@@ -33,9 +37,10 @@ defmodule Text.Hyphenation do
 
   * Auto-download from upstream is **opt-in**, gated by
     `config :text, auto_download_hyphenation_data: true`. Without
-    that flag the package never reaches out to the network — calls
-    for an unbundled language raise an `ArgumentError` explaining
-    the situation.
+    that flag the package never reaches out to the network — an
+    unbundled language that is not in the cache has no patterns, so
+    its words have no break points, and `load_language/1` returns an
+    error explaining the situation.
 
   * If you would rather populate the cache manually, drop the
     `hyph-<tag>.tex` file from upstream into the configured
@@ -76,6 +81,15 @@ defmodule Text.Hyphenation do
   header when available, and applied as defaults in `hyphenate/2`,
   `points/2`, and `count/2`. They can be overridden per-call via
   the `:left_min` and `:right_min` options.
+
+  ### Long words and invalid input
+
+  Liang's algorithm is worse than linear in the length of a word, so
+  a word longer than #{@max_word_length} characters has no break
+  points: `hyphenate/2` returns it unchanged. A `word` that is not a
+  valid UTF-8 string has no break points either, and hyphenates to
+  `""`. Unknown options, and options with an invalid value, are
+  ignored and the default applies.
 
   """
 
@@ -192,7 +206,9 @@ defmodule Text.Hyphenation do
 
   * A list of integer hyphenation points, in ascending order. An
     empty list means no legal break points exist (very short words,
-    or words below the left/right minima).
+    words below the left/right minima, words longer than
+    #{@max_word_length} characters, a language with no patterns, or a
+    `word` that is not a valid UTF-8 string).
 
   ### Examples
 
@@ -207,23 +223,52 @@ defmodule Text.Hyphenation do
 
   """
   @spec points(String.t(), keyword()) :: [pos_integer()]
-  def points(word, options \\ []) when is_binary(word) do
-    language = Keyword.get(options, :language, :en)
-    {patterns, exceptions, default_left, default_right} = data_for(language)
+  def points(word, options \\ []) do
+    word_points(word, Text.Options.keyword(options), nil)
+  end
 
-    left_min = Keyword.get(options, :left_min, default_left)
-    right_min = Keyword.get(options, :right_min, default_right)
+  # `minimum` replaces the language's left and right minima as the
+  # default, as `count/2` does with `1`.
+  defp word_points(word, options, minimum) do
+    if Text.Options.string?(word) and short_enough?(word) do
+      language = Text.Options.language(options)
+      language_points(word, data_for(language), options, minimum)
+    else
+      []
+    end
+  end
+
+  defp language_points(word, {:ok, data}, options, minimum) do
+    {patterns, exceptions, default_left, default_right} = data
+    left_min = Text.Options.get(options, :left_min, minimum || default_left, &minimum?/1)
+    right_min = Text.Options.get(options, :right_min, minimum || default_right, &minimum?/1)
 
     word_lower = String.downcase(word)
     word_len = String.length(word_lower)
 
-    raw =
-      case Map.get(exceptions, word_lower) do
-        nil -> compute_points(word_lower, patterns)
-        exception_points -> exception_points
-      end
+    word_lower
+    |> raw_points(exceptions, patterns)
+    |> Enum.filter(fn p -> p >= left_min and p <= word_len - right_min end)
+  end
 
-    Enum.filter(raw, fn p -> p >= left_min and p <= word_len - right_min end)
+  defp language_points(_word, :error, _options, _minimum) do
+    []
+  end
+
+  defp raw_points(word, exceptions, patterns) do
+    case Map.fetch(exceptions, word) do
+      {:ok, exception_points} -> exception_points
+      :error -> compute_points(word, patterns)
+    end
+  end
+
+  defp short_enough?(word) do
+    byte_size(word) <= @max_word_length * 4 and
+      length(String.to_charlist(word)) <= @max_word_length
+  end
+
+  defp minimum?(value) do
+    is_integer(value) and value >= 0
   end
 
   @doc """
@@ -242,7 +287,9 @@ defmodule Text.Hyphenation do
 
   ### Returns
 
-  * The word with the hyphen string inserted at every break point.
+  * The word with the hyphen string inserted at every break point,
+    or unchanged when it has none. `""` when `word` is not a valid
+    UTF-8 string.
 
   ### Examples
 
@@ -254,10 +301,14 @@ defmodule Text.Hyphenation do
 
   """
   @spec hyphenate(String.t(), keyword()) :: String.t()
-  def hyphenate(word, options \\ []) when is_binary(word) do
-    hyphen = Keyword.get(options, :hyphen, "-")
-    points = points(word, options)
-    insert_hyphens(word, points, hyphen)
+  def hyphenate(word, options \\ []) do
+    if Text.Options.string?(word) do
+      options = Text.Options.keyword(options)
+      hyphen = Text.Options.get(options, :hyphen, "-", &Text.Options.string?/1)
+      insert_hyphens(word, word_points(word, options, nil), hyphen)
+    else
+      ""
+    end
   end
 
   @doc """
@@ -279,7 +330,8 @@ defmodule Text.Hyphenation do
 
   ### Returns
 
-  * A positive integer: the number of break points plus one.
+  * A positive integer: the number of break points plus one. `0`
+    when `word` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -290,9 +342,13 @@ defmodule Text.Hyphenation do
       1
 
   """
-  @spec count(String.t(), keyword()) :: pos_integer()
-  def count(word, options \\ []) when is_binary(word) do
-    length(points(word, Keyword.merge([left_min: 1, right_min: 1], options))) + 1
+  @spec count(String.t(), keyword()) :: non_neg_integer()
+  def count(word, options \\ []) do
+    if Text.Options.string?(word) do
+      length(word_points(word, Text.Options.keyword(options), 1)) + 1
+    else
+      0
+    end
   end
 
   @doc """
@@ -341,7 +397,11 @@ defmodule Text.Hyphenation do
 
   ### Returns
 
-  * `:ok` on success.
+  * `:ok` on success, or
+
+  * `{:error, exception}` when `language` is not an atom, no pattern
+    file is found for it, or the file cannot be read or is not valid
+    UTF-8.
 
   ### Examples
 
@@ -360,64 +420,85 @@ defmodule Text.Hyphenation do
   ```
 
   """
-  @spec load_language(atom()) :: :ok
-  def load_language(language) when is_atom(language) do
+  @spec load_language(atom()) :: :ok | {:error, Exception.t()}
+  def load_language(language) do
     load_language_auto(language, [])
   end
 
-  @spec load_language(atom(), keyword() | Path.t()) :: :ok
-  def load_language(language, options) when is_atom(language) and is_list(options) do
+  @spec load_language(atom(), keyword() | Path.t()) :: :ok | {:error, Exception.t()}
+  def load_language(language, options) when is_list(options) do
     load_language_auto(language, options)
   end
 
-  def load_language(language, tex_path) when is_atom(language) and is_binary(tex_path) do
+  def load_language(language, tex_path) do
     load_language_from_path(language, tex_path, [])
   end
 
-  @spec load_language(atom(), Path.t(), keyword()) :: :ok
-  def load_language(language, tex_path, options)
-      when is_atom(language) and is_binary(tex_path) and is_list(options) do
+  @spec load_language(atom(), Path.t(), keyword()) :: :ok | {:error, Exception.t()}
+  def load_language(language, tex_path, options) do
     load_language_from_path(language, tex_path, options)
   end
 
-  defp load_language_auto(language, options) do
+  defp load_language_auto(language, options) when is_atom(language) do
     hyph_tag = resolve_hyph_tag(language)
-    data = fetch_and_parse(hyph_tag, options)
-    cache_put(language, data)
-    cache_put(hyph_tag, data)
-    :ok
+
+    with {:ok, data} <- fetch_and_parse(hyph_tag, options) do
+      cache_put(language, data)
+      cache_put(hyph_tag, data)
+      :ok
+    end
   end
 
-  defp load_language_from_path(language, tex_path, options) do
-    content = File.read!(tex_path)
-    data = parse_data(content, options)
-    cache_put(language, data)
-    :ok
+  defp load_language_auto(language, _options) do
+    {:error, not_a_language(language)}
+  end
+
+  defp load_language_from_path(language, tex_path, options) when is_atom(language) do
+    with {:ok, content} <- read_file(tex_path),
+         {:ok, data} <- parse_data(content, options) do
+      cache_put(language, data)
+      :ok
+    end
+  end
+
+  defp load_language_from_path(language, _tex_path, _options) do
+    {:error, not_a_language(language)}
+  end
+
+  defp not_a_language(language) do
+    ArgumentError.exception("expected the language to be an atom, got: #{inspect(language)}")
   end
 
   defp data_for(input) do
     case lookup_cached(input) do
+      {:ok, data} -> {:ok, data}
+      :error -> data_for_tag(resolve_hyph_tag(input))
+    end
+  end
+
+  defp data_for_tag(hyph_tag) do
+    case lookup_cached(hyph_tag) do
+      {:ok, data} -> {:ok, data}
+      :error -> load_and_cache(hyph_tag)
+    end
+  end
+
+  # A language with no pattern file is not cached, so it is looked up
+  # again on the next call; nothing is written for it.
+  defp load_and_cache(hyph_tag) do
+    case load_for_tag(hyph_tag) do
       {:ok, data} ->
-        data
+        cache_put(hyph_tag, data)
+        {:ok, data}
 
-      :error ->
-        hyph_tag = resolve_hyph_tag(input)
-
-        case lookup_cached(hyph_tag) do
-          {:ok, data} ->
-            data
-
-          :error ->
-            data = load_for_tag(hyph_tag)
-            cache_put(hyph_tag, data)
-            data
-        end
+      {:error, _exception} ->
+        :error
     end
   end
 
   defp load_for_tag(hyph_tag) do
     case Map.fetch(@bundled, hyph_tag) do
-      {:ok, data} -> data
+      {:ok, data} -> {:ok, data}
       :error -> fetch_and_parse(hyph_tag, [])
     end
   end
@@ -426,21 +507,37 @@ defmodule Text.Hyphenation do
     filename = "hyph-#{hyph_tag}.tex"
     url = @hyph_url_base <> filename
 
-    case Data.fetch(:hyphenation, filename, url: url) do
-      {:ok, path} ->
-        parse_data(File.read!(path), options)
-
-      {:error, error} ->
-        raise error
+    with {:ok, path} <- Data.fetch(:hyphenation, filename, url: url),
+         {:ok, content} <- read_file(path) do
+      parse_data(content, options)
     end
   end
 
+  defp read_file(path) when is_binary(path) do
+    case File.read(path) do
+      {:ok, content} ->
+        {:ok, content}
+
+      {:error, reason} ->
+        {:error, File.Error.exception(reason: reason, action: "read file", path: path)}
+    end
+  end
+
+  defp read_file(path) do
+    {:error, ArgumentError.exception("expected a file path, got: #{inspect(path)}")}
+  end
+
   defp parse_data(content, options) do
-    {patterns, exceptions} = Parser.parse_tex(content)
-    {header_left, header_right} = parse_hyphenmins(content)
-    left_min = Keyword.get(options, :left_min, header_left)
-    right_min = Keyword.get(options, :right_min, header_right)
-    {patterns, exceptions, left_min, right_min}
+    if String.valid?(content) do
+      options = Text.Options.keyword(options)
+      {patterns, exceptions} = Parser.parse_tex(content)
+      {header_left, header_right} = parse_hyphenmins(content)
+      left_min = Text.Options.get(options, :left_min, header_left, &minimum?/1)
+      right_min = Text.Options.get(options, :right_min, header_right, &minimum?/1)
+      {:ok, {patterns, exceptions, left_min, right_min}}
+    else
+      {:error, ArgumentError.exception("the hyphenation pattern file is not valid UTF-8")}
+    end
   end
 
   defp parse_hyphenmins(content) do
@@ -473,7 +570,7 @@ defmodule Text.Hyphenation do
   defp resolve_hyph_tag(input) do
     bcp47 =
       input
-      |> Text.Language.to_locale_string()
+      |> locale_string()
       |> String.downcase()
       |> String.replace("_", "-")
 
@@ -485,6 +582,16 @@ defmodule Text.Hyphenation do
 
       tag ->
         tag
+    end
+  end
+
+  defp locale_string(input) do
+    locale = Text.Language.to_locale_string(input)
+
+    if Text.Options.string?(locale) do
+      locale
+    else
+      "und"
     end
   end
 

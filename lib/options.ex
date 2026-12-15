@@ -54,6 +54,21 @@ defmodule Text.Options do
     get(options, key, default, &is_boolean/1)
   end
 
+  # The `:language` option: an atom, a valid string or a struct (a
+  # `Localize.LanguageTag`); anything else is not a language at all and
+  # takes `default`. A well-formed but unknown language is returned as
+  # given, for the caller to treat as having no data.
+  @doc false
+  @spec language(keyword(), term()) :: term()
+  def language(options, default \\ :en) do
+    get(options, :language, default, &language?/1)
+  end
+
+  defp language?(language) do
+    (is_atom(language) and not is_nil(language) and not is_boolean(language)) or
+      string?(language) or is_struct(language)
+  end
+
   @doc false
   @spec name(term()) :: String.t() | nil
   def name(nil) do

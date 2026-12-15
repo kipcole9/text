@@ -1,4 +1,7 @@
 defmodule Text.Spell do
+  # The longest word that is corrected; see "Long words" below.
+  @max_word_length 20
+
   @moduledoc """
   Spell correction.
 
@@ -27,11 +30,23 @@ defmodule Text.Spell do
   produce many more candidates and are slower but catch
   double-typo cases.
 
+  ### Long words and invalid input
+
+  The number of edits grows with the square of a word's length, so a
+  word longer than #{@max_word_length} graphemes is not corrected:
+  `correct/2` returns it unchanged, `candidates/2` returns `[word]`
+  when it is known and `[]` otherwise, and `edits1/1` returns `[]`.
+
+  A `word` that is not a valid UTF-8 string is treated as having no
+  correction (`""`, `[]` or `false`). Unknown options, and options
+  with an invalid value, are ignored and the default applies.
+
   """
 
   alias Text.WordFreq
 
   @lowercase ~c"abcdefghijklmnopqrstuvwxyz"
+  @default_max_edit 2
 
   @doc """
   Returns the most likely correction for a word.
@@ -53,7 +68,9 @@ defmodule Text.Spell do
 
   * The best candidate string. If the input is already a known word,
     it is returned unchanged. If no candidate at any considered
-    distance is in the dictionary, the original word is returned.
+    distance is in the dictionary, or the word is longer than
+    #{@max_word_length} graphemes, the original word is returned.
+    `""` is returned when `word` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -65,10 +82,17 @@ defmodule Text.Spell do
 
   """
   @spec correct(String.t(), keyword()) :: String.t()
-  def correct(word, options \\ []) when is_binary(word) do
-    case candidates(word, options) do
-      [] -> word
-      cands -> Enum.max_by(cands, &WordFreq.count(&1, options))
+  def correct(word, options \\ []) do
+    if Text.Options.string?(word) do
+      options = Text.Options.keyword(options)
+      counts = WordFreq.counts(options)
+
+      case find_candidates(String.downcase(word), max_edit(options), counts) do
+        [] -> word
+        found -> Enum.max_by(found, &Map.get(counts, &1, 0))
+      end
+    else
+      ""
     end
   end
 
@@ -88,13 +112,14 @@ defmodule Text.Spell do
 
   * `:max_edit_distance` is `1` or `2`. Default `2`.
 
-  * `:limit` caps the number of results. Default is no limit.
+  * `:limit` caps the number of results, a non-negative integer or
+    `:infinity`. Default is no limit.
 
   ### Returns
 
   * A list of candidate strings, ordered most-likely first. Empty
     when the input has no known-word candidates at any considered
-    distance.
+    distance, or is not a valid UTF-8 string.
 
   ### Examples
 
@@ -106,16 +131,20 @@ defmodule Text.Spell do
 
   """
   @spec candidates(String.t(), keyword()) :: [String.t()]
-  def candidates(word, options \\ []) when is_binary(word) do
-    word_lower = String.downcase(word)
-    max_edit = Keyword.get(options, :max_edit_distance, 2)
-    limit = Keyword.get(options, :limit, :infinity)
+  def candidates(word, options \\ []) do
+    if Text.Options.string?(word) do
+      options = Text.Options.keyword(options)
+      counts = WordFreq.counts(options)
+      limit = Text.Options.get(options, :limit, :infinity, &limit?/1)
 
-    found = find_candidates(word_lower, max_edit, options)
-
-    found
-    |> Enum.sort_by(&WordFreq.count(&1, options), :desc)
-    |> maybe_take(limit)
+      word
+      |> String.downcase()
+      |> find_candidates(max_edit(options), counts)
+      |> Enum.sort_by(&Map.get(counts, &1, 0), :desc)
+      |> maybe_take(limit)
+    else
+      []
+    end
   end
 
   @doc """
@@ -132,7 +161,8 @@ defmodule Text.Spell do
 
   ### Returns
 
-  * `true` if the word is known, `false` otherwise.
+  * `true` if the word is known, `false` otherwise, including when
+    `word` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -144,7 +174,7 @@ defmodule Text.Spell do
 
   """
   @spec known?(String.t(), keyword()) :: boolean()
-  def known?(word, options \\ []) when is_binary(word) do
+  def known?(word, options \\ []) do
     WordFreq.count(word, options) > 0
   end
 
@@ -160,7 +190,8 @@ defmodule Text.Spell do
   ### Returns
 
   * A list of unique strings, each one edit operation away from
-    the input.
+    the input. `[]` when `word` is longer than #{@max_word_length}
+    graphemes or is not a valid UTF-8 string.
 
   ### Examples
 
@@ -169,7 +200,15 @@ defmodule Text.Spell do
 
   """
   @spec edits1(String.t()) :: [String.t()]
-  def edits1(word) when is_binary(word) do
+  def edits1(word) do
+    if Text.Options.string?(word) and String.length(word) <= @max_word_length do
+      word_edits(word)
+    else
+      []
+    end
+  end
+
+  defp word_edits(word) do
     splits =
       for i <- 0..String.length(word) do
         {String.slice(word, 0, i), String.slice(word, i..-1//1)}
@@ -199,33 +238,51 @@ defmodule Text.Spell do
     (deletes ++ transposes ++ replaces ++ inserts) |> Enum.uniq()
   end
 
-  defp find_candidates(word, max_edit, options) do
+  defp find_candidates(word, max_edit, counts) do
     cond do
-      known?(word, options) ->
+      known_in?(word, counts) ->
         [word]
 
-      max_edit >= 1 ->
-        case known_set(edits1(word), options) do
-          [] when max_edit >= 2 -> known_set(edits2(word), options)
-          [] -> []
-          found -> found
-        end
+      String.length(word) > @max_word_length ->
+        []
 
       true ->
-        []
+        word
+        |> edits1()
+        |> known_set(counts)
+        |> more_edits(word, max_edit, counts)
     end
   end
 
-  defp edits2(word) do
+  # Each distance-1 edit's own edits are filtered as they are made, so
+  # the full distance-2 list (over a million strings for a 20-letter
+  # word) is never built.
+  defp more_edits([], word, 2, counts) do
     word
     |> edits1()
-    |> Enum.flat_map(&edits1/1)
+    |> Enum.flat_map(&known_set(word_edits(&1), counts))
     |> Enum.uniq()
   end
 
-  defp known_set(words, options) do
+  defp more_edits(found, _word, _max_edit, _counts) do
+    found
+  end
+
+  defp max_edit(options) do
+    Text.Options.get(options, :max_edit_distance, @default_max_edit, [1, 2])
+  end
+
+  defp limit?(limit) do
+    limit == :infinity or (is_integer(limit) and limit >= 0)
+  end
+
+  defp known_in?(word, counts) do
+    Map.get(counts, word, 0) > 0
+  end
+
+  defp known_set(words, counts) do
     words
-    |> Enum.filter(&known?(&1, options))
+    |> Enum.filter(&known_in?(&1, counts))
     |> Enum.uniq()
   end
 
