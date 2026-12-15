@@ -33,10 +33,8 @@ defmodule Text.SummarizeTest do
     assert is_binary(summary)
   end
 
-  test "unknown algorithm raises" do
-    assert_raise ArgumentError, fn ->
-      Summarize.summarize(@text, algorithm: :unknown)
-    end
+  test "an unknown algorithm falls back to :textrank" do
+    assert Summarize.summarize(@text, algorithm: :unknown) == Summarize.summarize(@text)
   end
 
   test "scores/2 returns one score per sentence in document order" do
@@ -56,5 +54,54 @@ defmodule Text.SummarizeTest do
 
   test "empty text returns empty result" do
     assert Summarize.summarize_sentences("") == []
+  end
+
+  describe "invalid input" do
+    test "text that is not a valid UTF-8 string has no summary" do
+      for text <- [nil, 1, :x, %{}, ~c"abc", [], <<0xFF, 0xFE>>] do
+        assert Summarize.summarize(text) == ""
+        assert Summarize.summarize_sentences(text) == []
+        assert Summarize.scores(text) == []
+      end
+    end
+
+    test "text with no sentences has no scores" do
+      assert Summarize.scores("") == []
+      assert Summarize.scores("   ") == []
+    end
+
+    test "invalid options are ignored and the defaults apply" do
+      expected_summary = Summarize.summarize(@text)
+      expected_scores = Summarize.scores(@text)
+
+      for options <- [
+            nil,
+            "x",
+            1,
+            [1, 2],
+            [sentences: -1],
+            [sentences: "2"],
+            [algorithm: "lexrank"],
+            [damping: 2],
+            [damping: "0.5"],
+            [iterations: 0],
+            [iterations: -3],
+            [iterations: 2.5]
+          ] do
+        assert Summarize.summarize(@text, options) == expected_summary
+        assert Summarize.scores(@text, options) == expected_scores
+      end
+    end
+
+    test "an invalid :threshold takes the default" do
+      assert Summarize.scores(@text, algorithm: :lexrank, threshold: "x") ==
+               Summarize.scores(@text, algorithm: :lexrank)
+    end
+
+    test "an unknown :language still summarizes" do
+      for language <- [:zz, %{}, nil] do
+        assert [_ | _] = Summarize.summarize_sentences(@text, language: language)
+      end
+    end
   end
 end

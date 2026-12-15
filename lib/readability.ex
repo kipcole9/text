@@ -102,7 +102,8 @@ defmodule Text.Readability do
   * A map with the keys `:characters`, `:letters`, `:words`,
     `:sentences`, `:syllables`, `:polysyllables`, `:long_words`,
     `:average_sentence_length`, and `:average_syllables_per_word`.
-    Empty input returns zeroed counts and `0.0` averages.
+    Empty input, or a `text` that is not a valid UTF-8 string, returns
+    zeroed counts and `0.0` averages.
 
   ### Examples
 
@@ -114,18 +115,26 @@ defmodule Text.Readability do
 
   """
   @spec statistics(String.t(), keyword()) :: statistics()
-  def statistics(text, options \\ []) when is_binary(text) do
+  def statistics(text, options \\ []) do
+    if Text.Options.string?(text) do
+      text_statistics(text, Text.Options.keyword(options))
+    else
+      text_statistics("", [])
+    end
+  end
+
+  defp text_statistics(text, options) do
     language = Keyword.get(options, :language, :en)
 
-    sentences = Segment.sentences(text, locale: to_string(language))
+    sentences = Segment.sentences(text, locale: language)
     sentence_count = length(sentences)
 
-    words = Segment.words(text, locale: to_string(language))
+    words = Segment.words(text, locale: language)
     word_count = length(words)
 
     {syllables, polysyllables, long_words, letters, difficult, unfamiliar} =
       Enum.reduce(words, {0, 0, 0, 0, 0, 0}, fn word, {sy, poly, long, letters, dc, sp} ->
-        s = Syllable.count(word, language: language)
+        s = Syllable.count(word)
         l = letters_in(word)
         word_lower = String.downcase(word)
         word_len = String.length(word)
@@ -173,7 +182,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -183,6 +193,9 @@ defmodule Text.Readability do
 
   * A float. Returns `0.0` if the text has no sentences or words.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.flesch("The cat sat on the mat.") |> Float.round(1)
@@ -190,14 +203,19 @@ defmodule Text.Readability do
 
   """
   @spec flesch(String.t() | statistics(), keyword()) :: float()
-  def flesch(text_or_stats, options \\ [])
-  def flesch(text, options) when is_binary(text), do: flesch(statistics(text, options), options)
+  def flesch(text_or_stats, options \\ []) do
+    case fetch_statistics(
+           text_or_stats,
+           options,
+           [:average_sentence_length, :average_syllables_per_word],
+           [:words, :sentences]
+         ) do
+      {:ok, [average_sentence_length, average_syllables_per_word]} ->
+        206.835 - 1.015 * average_sentence_length - 84.6 * average_syllables_per_word
 
-  def flesch(%{words: 0}, _options), do: 0.0
-  def flesch(%{sentences: 0}, _options), do: 0.0
-
-  def flesch(%{average_sentence_length: asl, average_syllables_per_word: aspw}, _options) do
-    206.835 - 1.015 * asl - 84.6 * aspw
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -209,7 +227,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -219,6 +238,9 @@ defmodule Text.Readability do
 
   * A float grade level. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.flesch_kincaid("The cat sat on the mat.") |> Float.round(1)
@@ -226,16 +248,19 @@ defmodule Text.Readability do
 
   """
   @spec flesch_kincaid(String.t() | statistics(), keyword()) :: float()
-  def flesch_kincaid(text_or_stats, options \\ [])
+  def flesch_kincaid(text_or_stats, options \\ []) do
+    case fetch_statistics(
+           text_or_stats,
+           options,
+           [:average_sentence_length, :average_syllables_per_word],
+           [:words, :sentences]
+         ) do
+      {:ok, [average_sentence_length, average_syllables_per_word]} ->
+        0.39 * average_sentence_length + 11.8 * average_syllables_per_word - 15.59
 
-  def flesch_kincaid(text, options) when is_binary(text),
-    do: flesch_kincaid(statistics(text, options), options)
-
-  def flesch_kincaid(%{words: 0}, _options), do: 0.0
-  def flesch_kincaid(%{sentences: 0}, _options), do: 0.0
-
-  def flesch_kincaid(%{average_sentence_length: asl, average_syllables_per_word: aspw}, _options) do
-    0.39 * asl + 11.8 * aspw - 15.59
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -249,7 +274,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -259,6 +285,9 @@ defmodule Text.Readability do
 
   * A float. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.gunning_fog("The complicated explanation confused everyone immediately.") |> Float.round(1)
@@ -266,16 +295,17 @@ defmodule Text.Readability do
 
   """
   @spec gunning_fog(String.t() | statistics(), keyword()) :: float()
-  def gunning_fog(text_or_stats, options \\ [])
+  def gunning_fog(text_or_stats, options \\ []) do
+    case fetch_statistics(text_or_stats, options, [:words, :sentences, :polysyllables], [
+           :words,
+           :sentences
+         ]) do
+      {:ok, [words, sentences, polysyllables]} ->
+        0.4 * (words / sentences + 100 * polysyllables / words)
 
-  def gunning_fog(text, options) when is_binary(text),
-    do: gunning_fog(statistics(text, options), options)
-
-  def gunning_fog(%{words: 0}, _options), do: 0.0
-  def gunning_fog(%{sentences: 0}, _options), do: 0.0
-
-  def gunning_fog(%{words: words, sentences: sentences, polysyllables: complex}, _options) do
-    0.4 * (words / sentences + 100 * complex / words)
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -289,7 +319,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -299,6 +330,9 @@ defmodule Text.Readability do
 
   * A float. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.smog("The cat sat on the mat. The dog ran fast.") |> is_float()
@@ -306,13 +340,14 @@ defmodule Text.Readability do
 
   """
   @spec smog(String.t() | statistics(), keyword()) :: float()
-  def smog(text_or_stats, options \\ [])
+  def smog(text_or_stats, options \\ []) do
+    case fetch_statistics(text_or_stats, options, [:polysyllables, :sentences], [:sentences]) do
+      {:ok, [polysyllables, sentences]} ->
+        1.0430 * :math.sqrt(polysyllables * 30 / sentences) + 3.1291
 
-  def smog(text, options) when is_binary(text), do: smog(statistics(text, options), options)
-  def smog(%{sentences: 0}, _options), do: 0.0
-
-  def smog(%{polysyllables: poly, sentences: sentences}, _options) do
-    1.0430 * :math.sqrt(poly * 30 / sentences) + 3.1291
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -325,7 +360,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -335,6 +371,9 @@ defmodule Text.Readability do
 
   * A float grade level. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.ari("The cat sat on the mat.") |> Float.round(1)
@@ -342,13 +381,17 @@ defmodule Text.Readability do
 
   """
   @spec ari(String.t() | statistics(), keyword()) :: float()
-  def ari(text_or_stats, options \\ [])
-  def ari(text, options) when is_binary(text), do: ari(statistics(text, options), options)
-  def ari(%{words: 0}, _options), do: 0.0
-  def ari(%{sentences: 0}, _options), do: 0.0
+  def ari(text_or_stats, options \\ []) do
+    case fetch_statistics(text_or_stats, options, [:letters, :words, :sentences], [
+           :words,
+           :sentences
+         ]) do
+      {:ok, [letters, words, sentences]} ->
+        4.71 * (letters / words) + 0.5 * (words / sentences) - 21.43
 
-  def ari(%{letters: letters, words: words, sentences: sentences}, _options) do
-    4.71 * (letters / words) + 0.5 * (words / sentences) - 21.43
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -362,7 +405,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -372,6 +416,9 @@ defmodule Text.Readability do
 
   * A float grade level. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.coleman_liau("The cat sat on the mat.") |> Float.round(1)
@@ -379,17 +426,16 @@ defmodule Text.Readability do
 
   """
   @spec coleman_liau(String.t() | statistics(), keyword()) :: float()
-  def coleman_liau(text_or_stats, options \\ [])
+  def coleman_liau(text_or_stats, options \\ []) do
+    case fetch_statistics(text_or_stats, options, [:letters, :words, :sentences], [:words]) do
+      {:ok, [letters, words, sentences]} ->
+        l = letters * 100 / words
+        s = sentences * 100 / words
+        0.0588 * l - 0.296 * s - 15.8
 
-  def coleman_liau(text, options) when is_binary(text),
-    do: coleman_liau(statistics(text, options), options)
-
-  def coleman_liau(%{words: 0}, _options), do: 0.0
-
-  def coleman_liau(%{letters: letters, words: words, sentences: sentences}, _options) do
-    l = letters * 100 / words
-    s = sentences * 100 / words
-    0.0588 * l - 0.296 * s - 15.8
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -405,7 +451,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -415,6 +462,9 @@ defmodule Text.Readability do
 
   * A float. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.lix("The cat sat on the mat.") |> Float.round(1)
@@ -422,13 +472,17 @@ defmodule Text.Readability do
 
   """
   @spec lix(String.t() | statistics(), keyword()) :: float()
-  def lix(text_or_stats, options \\ [])
-  def lix(text, options) when is_binary(text), do: lix(statistics(text, options), options)
-  def lix(%{words: 0}, _options), do: 0.0
-  def lix(%{sentences: 0}, _options), do: 0.0
+  def lix(text_or_stats, options \\ []) do
+    case fetch_statistics(text_or_stats, options, [:words, :sentences, :long_words], [
+           :words,
+           :sentences
+         ]) do
+      {:ok, [words, sentences, long_words]} ->
+        words / sentences + 100 * long_words / words
 
-  def lix(%{words: words, sentences: sentences, long_words: long}, _options) do
-    words / sentences + 100 * long / words
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -446,7 +500,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -457,6 +512,9 @@ defmodule Text.Readability do
 
   * A float grade level. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.dale_chall("The cat sat on the mat.") |> is_float()
@@ -464,19 +522,25 @@ defmodule Text.Readability do
 
   """
   @spec dale_chall(String.t() | statistics(), keyword()) :: float()
-  def dale_chall(text_or_stats, options \\ [])
+  def dale_chall(text_or_stats, options \\ []) do
+    case fetch_statistics(text_or_stats, options, [:words, :sentences, :difficult_words], [
+           :words,
+           :sentences
+         ]) do
+      {:ok, [words, sentences, difficult_words]} ->
+        pdw = difficult_words / words
+        asl = words / sentences
+        raw = 0.1579 * (pdw * 100) + 0.0496 * asl
 
-  def dale_chall(text, options) when is_binary(text),
-    do: dale_chall(statistics(text, options), options)
+        if pdw > 0.05 do
+          raw + 3.6365
+        else
+          raw
+        end
 
-  def dale_chall(%{words: 0}, _options), do: 0.0
-  def dale_chall(%{sentences: 0}, _options), do: 0.0
-
-  def dale_chall(%{words: words, sentences: sentences, difficult_words: difficult}, _options) do
-    pdw = difficult / words
-    asl = words / sentences
-    raw = 0.1579 * (pdw * 100) + 0.0496 * asl
-    if pdw > 0.05, do: raw + 3.6365, else: raw
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -493,7 +557,8 @@ defmodule Text.Readability do
 
   ### Arguments
 
-  * `text` is a string of one or more sentences.
+  * `text_or_stats` is a string of one or more sentences, or a map
+    returned by `statistics/2`.
 
   ### Options
 
@@ -504,6 +569,9 @@ defmodule Text.Readability do
 
   * A float grade level. Returns `0.0` for empty input.
 
+  `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
+  string nor a statistics map whose values are non-negative numbers.
+
   ### Examples
 
       iex> Text.Readability.spache("The cat sat on the mat.") |> is_float()
@@ -511,18 +579,19 @@ defmodule Text.Readability do
 
   """
   @spec spache(String.t() | statistics(), keyword()) :: float()
-  def spache(text_or_stats, options \\ [])
+  def spache(text_or_stats, options \\ []) do
+    case fetch_statistics(text_or_stats, options, [:words, :sentences, :unfamiliar_words], [
+           :words,
+           :sentences
+         ]) do
+      {:ok, [words, sentences, unfamiliar_words]} ->
+        asl = words / sentences
+        upw = unfamiliar_words / words * 100
+        0.121 * asl + 0.082 * upw + 0.659
 
-  def spache(text, options) when is_binary(text),
-    do: spache(statistics(text, options), options)
-
-  def spache(%{words: 0}, _options), do: 0.0
-  def spache(%{sentences: 0}, _options), do: 0.0
-
-  def spache(%{words: words, sentences: sentences, unfamiliar_words: unfamiliar}, _options) do
-    asl = words / sentences
-    upw = unfamiliar / words * 100
-    0.121 * asl + 0.082 * upw + 0.659
+      :error ->
+        0.0
+    end
   end
 
   @doc """
@@ -541,7 +610,8 @@ defmodule Text.Readability do
 
   * A map with the keys `:flesch`, `:flesch_kincaid`, `:gunning_fog`,
     `:smog`, `:ari`, `:coleman_liau`, `:lix`, `:dale_chall`, and
-    `:spache`. Empty input yields `0.0` for every metric.
+    `:spache`. Empty input, or a `text` that is not a valid UTF-8
+    string, yields `0.0` for every metric.
 
   ### Examples
 
@@ -550,7 +620,7 @@ defmodule Text.Readability do
 
   """
   @spec metrics(String.t(), keyword()) :: metrics()
-  def metrics(text, options \\ []) when is_binary(text) do
+  def metrics(text, options \\ []) do
     stats = statistics(text, options)
 
     %{
@@ -564,6 +634,38 @@ defmodule Text.Readability do
       dale_chall: dale_chall(stats, options),
       spache: spache(stats, options)
     }
+  end
+
+  # The statistics a metric reads, in the order of `keys`, when each is
+  # a non-negative number and each of `divisors` is positive. Text is
+  # first turned into statistics.
+  defp fetch_statistics(text, options, keys, divisors) when is_binary(text) do
+    text
+    |> statistics(options)
+    |> fetch_statistics(options, keys, divisors)
+  end
+
+  defp fetch_statistics(%{} = statistics, _options, keys, divisors) do
+    values = Enum.map(keys, &Map.get(statistics, &1))
+
+    if Enum.all?(values, &non_negative_number?/1) and
+         Enum.all?(divisors, &positive_number?(Map.get(statistics, &1))) do
+      {:ok, values}
+    else
+      :error
+    end
+  end
+
+  defp fetch_statistics(_other, _options, _keys, _divisors) do
+    :error
+  end
+
+  defp non_negative_number?(value) do
+    is_number(value) and value >= 0
+  end
+
+  defp positive_number?(value) do
+    is_number(value) and value > 0
   end
 
   defp letters_in(word) do

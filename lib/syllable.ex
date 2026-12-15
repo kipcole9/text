@@ -83,12 +83,14 @@ defmodule Text.Syllable do
   ### Options
 
   * `:language` is the language of the word. The default is `:en`.
-    Only `:en` is supported; other values raise `ArgumentError`.
+    Only English is supported, so any other value is counted as
+    English.
 
   ### Returns
 
   * A non-negative integer count of syllables. Returns `0` for an
-    empty string or a token containing no letters.
+    empty string, a token containing no letters, or a `word` that is
+    not a valid UTF-8 string.
 
   ### Examples
 
@@ -109,13 +111,11 @@ defmodule Text.Syllable do
 
   """
   @spec count(String.t(), keyword()) :: non_neg_integer()
-  def count(word, options \\ []) when is_binary(word) do
-    case Keyword.get(options, :language, :en) do
-      :en ->
-        count_en(word)
-
-      other ->
-        raise ArgumentError, "Unsupported language #{inspect(other)}. Only :en is supported."
+  def count(word, _options \\ []) do
+    if Text.Options.string?(word) do
+      count_en(word)
+    else
+      0
     end
   end
 
@@ -131,10 +131,13 @@ defmodule Text.Syllable do
   ### Options
 
   * `:language` is the language of the text. The default is `:en`.
+    Only English is supported, so any other value is counted as
+    English.
 
   ### Returns
 
-  * A non-negative integer total syllable count across all tokens.
+  * A non-negative integer total syllable count across all tokens, or
+    `0` when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -146,10 +149,14 @@ defmodule Text.Syllable do
 
   """
   @spec count_text(String.t(), keyword()) :: non_neg_integer()
-  def count_text(text, options \\ []) when is_binary(text) do
-    text
-    |> String.split()
-    |> Enum.reduce(0, fn token, acc -> acc + count(token, options) end)
+  def count_text(text, _options \\ []) do
+    if Text.Options.string?(text) do
+      text
+      |> String.split()
+      |> Enum.reduce(0, fn token, acc -> acc + count_en(token) end)
+    else
+      0
+    end
   end
 
   defp count_en(word) do

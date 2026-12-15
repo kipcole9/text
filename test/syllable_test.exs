@@ -84,8 +84,10 @@ defmodule Text.SyllableTest do
       assert Syllable.count("hello", language: :en) == 2
     end
 
-    test "unsupported language raises" do
-      assert_raise ArgumentError, fn -> Syllable.count("bonjour", language: :fr) end
+    test "any other language is counted as English" do
+      for language <- [:fr, "fr", nil, 1, %{}] do
+        assert Syllable.count("hello", language: language) == 2
+      end
     end
   end
 
@@ -101,6 +103,22 @@ defmodule Text.SyllableTest do
 
     test "ignores extra whitespace" do
       assert Syllable.count_text("  hello   world  ") == 3
+    end
+  end
+
+  describe "invalid input" do
+    test "a word or text that is not a valid UTF-8 string has no syllables" do
+      for text <- [nil, 1, :x, %{}, ~c"abc", [], <<0xFF, 0xFE>>] do
+        assert Syllable.count(text) == 0
+        assert Syllable.count_text(text) == 0
+      end
+    end
+
+    test "invalid options are ignored" do
+      for options <- [nil, "x", 1, [1, 2]] do
+        assert Syllable.count("syllable", options) == 3
+        assert Syllable.count_text("the syllable", options) == 4
+      end
     end
   end
 end

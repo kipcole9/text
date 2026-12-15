@@ -161,4 +161,60 @@ defmodule Text.ReadabilityTest do
       assert Readability.ari(stats) == Readability.ari(@short)
     end
   end
+
+  describe "invalid input" do
+    @metrics [
+      :flesch,
+      :flesch_kincaid,
+      :gunning_fog,
+      :smog,
+      :ari,
+      :coleman_liau,
+      :lix,
+      :dale_chall,
+      :spache
+    ]
+
+    test "text that is not a valid UTF-8 string scores 0.0" do
+      for text <- [nil, 1, :x, ~c"abc", [], <<0xFF, 0xFE>>],
+          metric <- @metrics do
+        assert apply(Readability, metric, [text]) == 0.0
+      end
+    end
+
+    test "statistics/2 and metrics/2 return zeroed results for invalid text" do
+      for text <- [nil, 1, <<0xFF, 0xFE>>] do
+        assert Readability.statistics(text) == Readability.statistics("")
+        assert Enum.all?(Readability.metrics(text), fn {_metric, score} -> score == 0.0 end)
+      end
+    end
+
+    test "a statistics map with missing, negative or non-numeric values scores 0.0" do
+      valid =
+        Readability.statistics("The complicated explanation confused everyone. It was long.")
+
+      for statistics <- [
+            %{},
+            %{words: 3},
+            Map.put(valid, :sentences, 0.0),
+            Map.put(valid, :words, "3"),
+            Map.put(valid, :polysyllables, -1),
+            Map.put(valid, :letters, nil)
+          ] do
+        for metric <- @metrics do
+          assert is_float(apply(Readability, metric, [statistics]))
+        end
+      end
+
+      assert Readability.smog(Map.put(valid, :polysyllables, -1)) == 0.0
+      assert Readability.gunning_fog(Map.put(valid, :words, "3")) == 0.0
+      assert Readability.flesch(Map.put(valid, :sentences, 0.0)) == 0.0
+    end
+
+    test "invalid options are ignored" do
+      for options <- [nil, "x", 1, [1, 2], [language: %{}]] do
+        assert Readability.statistics("The cat sat on the mat.", options).words == 6
+      end
+    end
+  end
 end
