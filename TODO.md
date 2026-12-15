@@ -18,7 +18,7 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## Blocked
 
-* [ ] **Remove the `CFLAGS: -Wno-template-body` CI workaround** — it lets `exla` 1.1.0 build on the `ubuntu-26.04` runner's gcc. Blocked on an `exla` release that allows `xla` 0.12 (merged on Nx `main` in 3be9b10); then update the lock and drop the line from `ci.yml`.
+* [ ] **Remove the clang CI workaround** — `CXX: clang++` and `CFLAGS: -Wno-invalid-specialization` in `ci.yml` let `exla` 1.1.0 build on Linux, where no GCC accepts its XLA headers. Blocked on an `exla` release that allows `xla` 0.12 (merged on Nx `main` in 3be9b10); then update the lock and drop both lines from `ci.yml`.
 
 ## Deferred
 
