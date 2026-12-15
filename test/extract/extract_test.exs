@@ -224,6 +224,93 @@ defmodule Text.ExtractTest do
       assert result =~ ~s|class="e">a@b.com|
     end
 
+    test "attribute names may be atoms or strings" do
+      result =
+        render("see foo.com",
+          url_attrs: [{"data-id", "7"}, {:"aria-label", "Foo"}, {"données", "x"}]
+        )
+
+      assert result ==
+               ~s|see <a href="https://foo.com" data-id="7" aria-label="Foo" données="x">foo.com</a>|
+    end
+
+    test "attributes with invalid names are dropped from URL anchors" do
+      invalid_names = [
+        :"onmouseover=alert(1) x",
+        "x onclick=alert(1)",
+        ~s|x"><script>alert(1)</script>|,
+        "x'y",
+        "x>y",
+        "x/y",
+        "x=y",
+        "x\ty",
+        "x\ny",
+        "x\u0085y",
+        "x﷐y",
+        "x￾y",
+        <<"x", 0xFF, "y">>,
+        "",
+        :"",
+        nil,
+        1,
+        {:tuple}
+      ]
+
+      for name <- invalid_names do
+        result = render("see foo.com", url_attrs: [{name, "v"}, class: "c"])
+
+        assert result == ~s|see <a href="https://foo.com" class="c">foo.com</a>|,
+               "expected #{inspect(name)} to be dropped, got #{result}"
+      end
+    end
+
+    test "attributes with invalid names are dropped from email anchors" do
+      result = render("a@b.com", email_attrs: [{"x onclick=alert(1)", "v"}, class: "e"])
+      assert result == ~s|<a href="mailto:a@b.com" class="e">a@b.com</a>|
+    end
+
+    test "attribute values are escaped" do
+      result = render("see foo.com", url_attrs: [title: ~s|"><script>alert(1)</script>|])
+
+      assert result ==
+               ~s|see <a href="https://foo.com" title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">foo.com</a>|
+    end
+
+    test "attribute values may be strings, atoms, numbers or nil" do
+      result = render("see foo.com", url_attrs: [a: "s", b: :atom, c: 3, d: 1.5, e: true, f: nil])
+
+      assert result ==
+               ~s|see <a href="https://foo.com" a="s" b="atom" c="3" d="1.5" e="true" f="">foo.com</a>|
+    end
+
+    test "attributes with other values are dropped" do
+      result =
+        render("see foo.com",
+          url_attrs: [a: %{x: 1}, b: {:x}, c: self(), d: [~c"x"], class: "c"]
+        )
+
+      assert result == ~s|see <a href="https://foo.com" class="c">foo.com</a>|
+    end
+
+    test "malformed attribute lists do not raise" do
+      expected = ~s|see <a href="https://foo.com">foo.com</a>|
+
+      for attrs <- [nil, "class=c", :class, 7, [:class], [{:a, :b, :c}]] do
+        assert render("see foo.com", url_attrs: attrs) == expected
+      end
+    end
+
+    test "attributes may be given as a map" do
+      assert render("see foo.com", url_attrs: %{class: "c"}) ==
+               ~s|see <a href="https://foo.com" class="c">foo.com</a>|
+    end
+
+    test "an unknown :href_scheme falls back to https" do
+      for scheme <- [:"javascript:alert(1)//", "http", :ftp, nil] do
+        assert render("see foo.com", href_scheme: scheme) =~ ~s|href="https://foo.com"|
+      end
+    end
+
     test ":url_renderer returning a string is HTML-escaped" do
       # The custom renderer's string output is treated as untrusted
       # and escaped — this prevents an accidental injection.

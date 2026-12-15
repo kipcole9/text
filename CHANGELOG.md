@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * The lock moves to `decimal` 3.2.1, `phoenix_html` 4.4.0 and `yaml_elixir` 2.13.1, clearing three `mix hex.audit` advisories, and to the latest of every other dependency. Text calls none of the affected functions.
 
+### Fixed
+
+* `Text.Extract.autolink/2` no longer writes `:url_attrs` and `:email_attrs` names unchecked, which allowed markup injection: invalid names, and values that are not strings, atoms or numbers, are dropped. An unknown `:href_scheme` now falls back to `https`.
+
 ## [1.0.0] — 2026-09-20
 
 First stable release. No functional change from the unreleased 0.7 series; the version bump signals API stability across the surface documented in the README and guides.

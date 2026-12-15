@@ -68,6 +68,10 @@ defmodule Text.Extract do
 
   alias Text.Extract.{Email, Scanner, Url}
 
+  # Characters an HTML attribute name may not contain, besides controls
+  # and noncharacters (WHATWG HTML, "Attributes").
+  @invalid_attribute_name_characters ~c"\"'>/= "
+
   @doc """
   Extracts URLs from `text`.
 
@@ -328,13 +332,21 @@ defmodule Text.Extract do
   All `all/2` options pass through, plus:
 
   * `:href_scheme` — `:https` (default) or `:http`. Used to construct
-    the `href` for schemeless URL matches like `example.com`.
+    the `href` for schemeless URL matches like `example.com`. Any
+    other value is treated as `:https`.
 
-  * `:url_attrs` — extra HTML attributes (a keyword list) added to
-    every URL anchor. Defaults to `[]`. Common choices:
-    `[target: "_blank", rel: "noopener noreferrer nofollow"]`.
+  * `:url_attrs` — extra HTML attributes added to every URL anchor,
+    as a keyword list, a list of `{name, value}` tuples or a map.
+    Defaults to `[]`. Common choices:
+    `[target: "_blank", rel: "noopener noreferrer nofollow"]`. A name
+    is an atom or a string, and is written only if it is a valid HTML
+    attribute name: not empty, and free of spaces, controls,
+    noncharacters and the characters `"`, `'`, `>`, `/` and `=`. A
+    value is a string, atom or number, and is HTML-escaped; `nil` is
+    written as an empty value. Any other entry is dropped.
 
-  * `:email_attrs` — extra HTML attributes added to every email anchor.
+  * `:email_attrs` — extra HTML attributes added to every email
+    anchor, under the same rules as `:url_attrs`.
 
   * `:url_renderer` — `(entity -> iodata)` callback that fully overrides
     URL rendering. When supplied, `:url_attrs` and `:href_scheme` are
@@ -348,7 +360,9 @@ defmodule Text.Extract do
   * `Phoenix.HTML.safe()` — i.e. `{:safe, iodata}`. Drop the result
     straight into a Phoenix template (`<%= autolink(text) %>`) and
     Phoenix renders it without re-escaping. For non-Phoenix callers,
-    convert with `Phoenix.HTML.safe_to_string/1`.
+    convert with `Phoenix.HTML.safe_to_string/1`. Attributes that
+    are dropped under the rules of `:url_attrs` are left out of the
+    anchor; they never raise.
 
   ### Examples
 
@@ -376,7 +390,7 @@ defmodule Text.Extract do
   """
   @spec autolink(String.t(), keyword()) :: Phoenix.HTML.safe()
   def autolink(text, options \\ []) when is_binary(text) do
-    href_scheme = Keyword.get(options, :href_scheme, :https)
+    href_scheme = href_scheme(Keyword.get(options, :href_scheme))
     url_attrs = Keyword.get(options, :url_attrs, [])
     email_attrs = Keyword.get(options, :email_attrs, [])
     url_renderer = Keyword.get(options, :url_renderer)
@@ -417,7 +431,7 @@ defmodule Text.Extract do
       if entity.scheme do
         entity.ascii
       else
-        Atom.to_string(href_scheme) <> "://" <> entity.ascii
+        href_scheme <> "://" <> entity.ascii
       end
 
     {:safe, href_safe} = Phoenix.HTML.html_escape(href)
@@ -449,13 +463,97 @@ defmodule Text.Extract do
     ]
   end
 
-  defp render_attrs([]), do: ""
+  defp href_scheme(:http) do
+    "http"
+  end
 
-  defp render_attrs(attrs) do
-    Enum.map(attrs, fn {k, v} ->
-      {:safe, escaped} = Phoenix.HTML.html_escape(to_string(v))
-      [" ", to_string(k), ~s|="|, escaped, ~s|"|]
-    end)
+  defp href_scheme(_other) do
+    "https"
+  end
+
+  # Attribute values are escaped. Attribute names cannot be escaped, so
+  # an attribute whose name is not a valid HTML attribute name, or whose
+  # value is not a string, atom or number, is dropped rather than written.
+  defp render_attrs(attrs) when is_list(attrs) or is_map(attrs) do
+    Enum.flat_map(attrs, &render_attr/1)
+  end
+
+  defp render_attrs(_other) do
+    []
+  end
+
+  defp render_attr({name, value}) do
+    attribute(attribute_name(name), attribute_value(value))
+  end
+
+  defp render_attr(_other) do
+    []
+  end
+
+  defp attribute({:ok, name}, {:ok, value}) do
+    {:safe, escaped} = Phoenix.HTML.html_escape(value)
+    [[" ", name, ~s|="|, escaped, ~s|"|]]
+  end
+
+  defp attribute(_name, _value) do
+    []
+  end
+
+  defp attribute_name(nil) do
+    :error
+  end
+
+  defp attribute_name(name) when is_atom(name) do
+    name
+    |> Atom.to_string()
+    |> attribute_name()
+  end
+
+  defp attribute_name(<<_, _::binary>> = name) do
+    if valid_attribute_name?(name) do
+      {:ok, name}
+    else
+      :error
+    end
+  end
+
+  defp attribute_name(_other) do
+    :error
+  end
+
+  defp valid_attribute_name?(<<>>) do
+    true
+  end
+
+  defp valid_attribute_name?(<<codepoint::utf8, rest::binary>>) do
+    attribute_name_codepoint?(codepoint) and valid_attribute_name?(rest)
+  end
+
+  defp valid_attribute_name?(_invalid_utf8) do
+    false
+  end
+
+  defp attribute_name_codepoint?(codepoint) do
+    codepoint > 0x1F and codepoint not in 0x7F..0x9F and
+      codepoint not in @invalid_attribute_name_characters and
+      codepoint not in 0xFDD0..0xFDEF and
+      rem(codepoint, 0x10000) not in [0xFFFE, 0xFFFF]
+  end
+
+  defp attribute_value(nil) do
+    {:ok, ""}
+  end
+
+  defp attribute_value(value) when is_binary(value) do
+    {:ok, value}
+  end
+
+  defp attribute_value(value) when is_atom(value) or is_number(value) do
+    {:ok, to_string(value)}
+  end
+
+  defp attribute_value(_other) do
+    :error
   end
 
   # Custom renderers can return either an iodata-shaped value (raw,
