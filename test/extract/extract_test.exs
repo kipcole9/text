@@ -436,4 +436,37 @@ defmodule Text.ExtractTest do
                Extract.urls(@text, schemes: [:http, "https"], require_scheme: true)
     end
   end
+
+  describe "invalid text" do
+    @invalid_utf8 <<"see foo.com ", 0xFF, " a@b.com <x>">>
+
+    test "text that is not valid UTF-8 has no links" do
+      assert Extract.urls(@invalid_utf8) == []
+      assert Extract.emails(@invalid_utf8) == []
+      assert Extract.all(@invalid_utf8) == []
+    end
+
+    test "split/2 returns text that is not valid UTF-8 as one fragment" do
+      assert Extract.split(@invalid_utf8) == [@invalid_utf8]
+    end
+
+    test "autolink/2 escapes text that is not valid UTF-8 without linking it" do
+      assert @invalid_utf8
+             |> Extract.autolink()
+             |> Phoenix.HTML.safe_to_string() ==
+               <<"see foo.com ", 0xFF, " a@b.com &lt;x&gt;">>
+    end
+
+    for text <- [nil, 1, :text, ~c"foo.com", {"foo.com"}] do
+      test "text #{inspect(text)} that is not a string has no links" do
+        text = unquote(Macro.escape(text))
+
+        assert Extract.urls(text) == []
+        assert Extract.emails(text) == []
+        assert Extract.all(text) == []
+        assert Extract.split(text) == []
+        assert Extract.autolink(text) == {:safe, []}
+      end
+    end
+  end
 end

@@ -245,7 +245,9 @@ defmodule Text.Extract.Scanner do
 
   ### Arguments
 
-  * `text` is a UTF-8 string.
+  * `text` is a UTF-8 string. Text that is not valid UTF-8 is
+    returned as a single `{:text, text}` fragment, and anything that
+    is not a string gives `[]`.
 
   * `options` is a keyword list of options.
 
@@ -290,8 +292,21 @@ defmodule Text.Extract.Scanner do
 
   """
   @spec scan(String.t(), keyword()) :: [element()]
-  def scan(text, options \\ []) when is_binary(text) do
-    options = Options.normalize(options)
+  def scan(text, options \\ [])
+
+  def scan(text, options) when is_binary(text) do
+    if String.valid?(text) do
+      scan_valid(text, Options.normalize(options))
+    else
+      [{:text, text}]
+    end
+  end
+
+  def scan(_text, _options) do
+    []
+  end
+
+  defp scan_valid(text, options) do
     emails = candidates(text, @email_regex, :email)
     email_set = MapSet.new(emails, fn {_kind, span} -> span end)
 

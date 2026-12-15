@@ -112,7 +112,8 @@ defmodule Text.Extract.Tld do
   ### Returns
 
   * `true` if the label is a known TLD under the mode, `false`
-    otherwise.
+    otherwise, including when `label` is not a valid UTF-8 string or
+    `mode` is neither `:iana` nor `:any`.
 
   ### Examples
 
@@ -132,11 +133,13 @@ defmodule Text.Extract.Tld do
   @spec tld?(String.t(), :iana | :any) :: boolean()
   def tld?(label, mode \\ :iana)
   def tld?(<<>>, _mode), do: false
-  def tld?(label, :any) when is_binary(label), do: true
+  def tld?(label, :any) when is_binary(label), do: String.valid?(label)
 
   def tld?(label, :iana) when is_binary(label) do
-    MapSet.member?(@tlds, String.downcase(label))
+    String.valid?(label) and MapSet.member?(@tlds, String.downcase(label))
   end
+
+  def tld?(_label, _mode), do: false
 
   @doc """
   Returns the ASCII TLDs sorted longest-first.

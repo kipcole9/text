@@ -63,7 +63,7 @@ defmodule Text.Extract.Link do
   ### Returns
 
   * The candidate with any trailing characters that terminate the link removed. Never grows; only
-    the end of the string is trimmed.
+    the end of the string is trimmed. A candidate that is not a valid UTF-8 string gives `""`.
 
   ### Examples
 
@@ -82,6 +82,18 @@ defmodule Text.Extract.Link do
   """
   @spec shrink(String.t()) :: String.t()
   def shrink(candidate) when is_binary(candidate) do
+    if String.valid?(candidate) do
+      shrink_valid(candidate)
+    else
+      ""
+    end
+  end
+
+  def shrink(_candidate) do
+    ""
+  end
+
+  defp shrink_valid(candidate) do
     codepoints = String.to_charlist(candidate)
     keep = scan(codepoints, 0, 0, [], :none)
 

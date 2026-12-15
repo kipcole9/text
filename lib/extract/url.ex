@@ -40,6 +40,7 @@ defmodule Text.Extract.Url do
   @typedoc "Reasons for rejecting a URL candidate."
   @type reason ::
           :empty
+          | :invalid_input
           | :no_host
           | :invalid_label
           | :invalid_tld
@@ -91,7 +92,9 @@ defmodule Text.Extract.Url do
   * `{:ok, record}` on success.
 
   * `{:error, reason}` if the candidate fails validation. `record`
-    fields are documented in the module docs.
+    fields are documented in the module docs. The reason is
+    `:invalid_input` when `candidate` is not a valid UTF-8 string or
+    `span` is not a pair of non-negative integers.
 
   ### Examples
 
@@ -105,15 +108,28 @@ defmodule Text.Extract.Url do
   """
   @spec validate(String.t(), {non_neg_integer(), non_neg_integer()}, keyword()) ::
           {:ok, url_record()} | {:error, reason()}
-  def validate(candidate, {start, _len} = _span, options \\ [])
-      when is_binary(candidate) do
-    raw = Link.shrink(candidate)
+  def validate(candidate, span, options \\ [])
 
-    if raw == "" do
-      {:error, :empty}
+  def validate(candidate, {start, length} = _span, options)
+      when is_binary(candidate) and is_integer(start) and start >= 0 and
+             is_integer(length) and length >= 0 do
+    if String.valid?(candidate) do
+      validate_shrunk(Link.shrink(candidate), start, options)
     else
-      do_validate(raw, {start, byte_size(raw)}, Options.normalize(options))
+      {:error, :invalid_input}
     end
+  end
+
+  def validate(_candidate, _span, _options) do
+    {:error, :invalid_input}
+  end
+
+  defp validate_shrunk("", _start, _options) do
+    {:error, :empty}
+  end
+
+  defp validate_shrunk(raw, start, options) do
+    do_validate(raw, {start, byte_size(raw)}, Options.normalize(options))
   end
 
   defp do_validate(raw, span, options) do

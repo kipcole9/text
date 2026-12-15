@@ -11,5 +11,22 @@ defmodule Text.Extract.EmailTest do
         assert Email.validate("alice@example.com", {0, 17}, options) == expected
       end
     end
+
+    test "a candidate that is not valid UTF-8 is invalid input" do
+      assert Email.validate(<<"al", 0xFF, "ice@example.com">>, {0, 17}) ==
+               {:error, :invalid_input}
+    end
+
+    test "a candidate that is not a string is invalid input" do
+      for candidate <- [nil, 1, :x, ~c"x"] do
+        assert Email.validate(candidate, {0, 17}) == {:error, :invalid_input}
+      end
+    end
+
+    test "a span that is not two non-negative integers is invalid input" do
+      for span <- [nil, {0}, {-1, 18}, {0, -1}, {1.5, 18}, {:a, :b}, [0, 18]] do
+        assert Email.validate("alice@example.com", span) == {:error, :invalid_input}
+      end
+    end
   end
 end

@@ -77,7 +77,8 @@ defmodule Text.Extract do
 
   ### Arguments
 
-  * `text` is a UTF-8 string.
+  * `text` is a UTF-8 string. Text that is not valid UTF-8, or is
+    not a string, has no URLs.
 
   ### Options
 
@@ -115,7 +116,9 @@ defmodule Text.Extract do
 
   """
   @spec urls(String.t(), keyword()) :: [Url.url_record()]
-  def urls(text, options \\ []) when is_binary(text) do
+  def urls(text, options \\ [])
+
+  def urls(text, options) when is_binary(text) do
     options = Options.normalize(options)
 
     text
@@ -132,12 +135,17 @@ defmodule Text.Extract do
     end)
   end
 
+  def urls(_text, _options) do
+    []
+  end
+
   @doc """
   Extracts email addresses from `text`.
 
   ### Arguments
 
-  * `text` is a UTF-8 string.
+  * `text` is a UTF-8 string. Text that is not valid UTF-8, or is
+    not a string, has no email addresses.
 
   ### Options
 
@@ -168,7 +176,9 @@ defmodule Text.Extract do
 
   """
   @spec emails(String.t(), keyword()) :: [Email.email_record()]
-  def emails(text, options \\ []) when is_binary(text) do
+  def emails(text, options \\ [])
+
+  def emails(text, options) when is_binary(text) do
     options = Options.normalize(options)
 
     text
@@ -185,6 +195,10 @@ defmodule Text.Extract do
     end)
   end
 
+  def emails(_text, _options) do
+    []
+  end
+
   @doc """
   Extracts both URLs and email addresses from `text`, interleaved in
   document order.
@@ -194,7 +208,8 @@ defmodule Text.Extract do
 
   ### Arguments
 
-  * `text` is a UTF-8 string.
+  * `text` is a UTF-8 string. Text that is not valid UTF-8, or is
+    not a string, has no URLs or email addresses.
 
   ### Options
 
@@ -220,7 +235,9 @@ defmodule Text.Extract do
 
   """
   @spec all(String.t(), keyword()) :: [map()]
-  def all(text, options \\ []) when is_binary(text) do
+  def all(text, options \\ [])
+
+  def all(text, options) when is_binary(text) do
     options = Options.normalize(options)
 
     text
@@ -243,6 +260,10 @@ defmodule Text.Extract do
     end)
   end
 
+  def all(_text, _options) do
+    []
+  end
+
   @doc """
   Splits `text` into a list of plain-string fragments and entity maps,
   preserving document order.
@@ -258,7 +279,9 @@ defmodule Text.Extract do
 
   ### Arguments
 
-  * `text` is a UTF-8 string.
+  * `text` is a UTF-8 string. Text that is not valid UTF-8 is
+    returned as a single fragment, and anything that is not a string
+    gives `[]`.
 
   ### Options
 
@@ -292,7 +315,9 @@ defmodule Text.Extract do
 
   """
   @spec split(String.t(), keyword()) :: [String.t() | map()]
-  def split(text, options \\ []) when is_binary(text) do
+  def split(text, options \\ [])
+
+  def split(text, options) when is_binary(text) do
     options = Options.normalize(options)
 
     text
@@ -314,6 +339,10 @@ defmodule Text.Extract do
         end
     end)
     |> coalesce_strings()
+  end
+
+  def split(_text, _options) do
+    []
   end
 
   # Adjacent strings appear when a candidate fails to validate and is
@@ -345,7 +374,9 @@ defmodule Text.Extract do
 
   ### Arguments
 
-  * `text` is a UTF-8 string.
+  * `text` is a UTF-8 string. Text that is not valid UTF-8 is
+    escaped without linking anything, and anything that is not a
+    string gives `{:safe, []}`.
 
   ### Options
 
@@ -415,7 +446,9 @@ defmodule Text.Extract do
 
   """
   @spec autolink(String.t(), keyword()) :: Phoenix.HTML.safe()
-  def autolink(text, options \\ []) when is_binary(text) do
+  def autolink(text, options \\ [])
+
+  def autolink(text, options) when is_binary(text) do
     options = Options.normalize(options)
     href_scheme = href_scheme(Keyword.get(options, :href_scheme))
     url_attrs = Keyword.get(options, :url_attrs, [])
@@ -447,6 +480,10 @@ defmodule Text.Extract do
       end)
 
     {:safe, iodata}
+  end
+
+  def autolink(_text, _options) do
+    {:safe, []}
   end
 
   # Hand-builds an `<a>` tag as iodata. URL hosts and paths are
