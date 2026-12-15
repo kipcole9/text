@@ -118,14 +118,10 @@ defmodule Text.DistanceTest do
       assert Distance.hamming("abc", "abc") == 0
     end
 
-    test "raises on length mismatch" do
-      assert_raise ArgumentError, ~r/different grapheme length/, fn ->
-        Distance.hamming("abc", "abcd")
-      end
-
-      assert_raise ArgumentError, ~r/different grapheme length/, fn ->
-        Distance.hamming("", "a")
-      end
+    test "is nil on length mismatch" do
+      assert Distance.hamming("abc", "abcd") == nil
+      assert Distance.hamming("abcd", "abc") == nil
+      assert Distance.hamming("", "a") == nil
     end
 
     test "operates on graphemes" do
@@ -287,6 +283,60 @@ defmodule Text.DistanceTest do
       # a single shingle.
       assert Distance.jaccard("ab", "ab", n: 3) == 0.0
       assert Distance.jaccard("ab", "cd", n: 3) == 1.0
+    end
+  end
+
+  describe "invalid input" do
+    @distances [
+      :levenshtein,
+      :damerau_levenshtein,
+      :hamming,
+      :jaro,
+      :jaro_winkler,
+      :jaccard,
+      :sorensen_dice,
+      :tanimoto,
+      :cosine
+    ]
+
+    test "a pair with a string that is not valid UTF-8 has no distance" do
+      for invalid <- [nil, 1, 1.5, :x, %{}, {:a}, ~c"ab", [], <<0xFF, 0xFE>>],
+          distance <- @distances do
+        assert apply(Distance, distance, [invalid, "ab"]) == nil
+        assert apply(Distance, distance, ["ab", invalid]) == nil
+      end
+    end
+
+    test "an invalid :n takes the default" do
+      for options <- [nil, "x", 1, [1, 2], [n: 0], [n: -1], [n: "2"], [n: 1.5]] do
+        assert Distance.jaccard("night", "nacht", options) == Distance.jaccard("night", "nacht")
+        assert Distance.sorensen_dice("night", "nacht", options) == 0.75
+        assert Distance.cosine("night", "nacht", options) == 0.75
+      end
+    end
+
+    test "an invalid :prefix_scale or :max_prefix_length takes the default" do
+      expected = Distance.jaro_winkler("MARTHA", "MARHTA")
+
+      for options <- [
+            nil,
+            [prefix_scale: 0.5],
+            [prefix_scale: -1],
+            [prefix_scale: "x"],
+            [max_prefix_length: -1],
+            [max_prefix_length: "4"]
+          ] do
+        assert Distance.jaro_winkler("MARTHA", "MARHTA", options) == expected
+      end
+    end
+
+    test "jaro_winkler/3 stays within [0.0, 1.0] for a long :max_prefix_length" do
+      distance =
+        Distance.jaro_winkler("abcdefghijklmnopqrstu", "abcdefghijklmnopqrstv",
+          max_prefix_length: 30
+        )
+
+      assert distance >= 0.0 and distance <= 1.0
     end
   end
 end

@@ -85,4 +85,14 @@ defmodule Text.Phonetic.SoundexTest do
       end
     end
   end
+
+  describe "invalid input" do
+    test "a name that is not a valid UTF-8 string has no code and matches nothing" do
+      for name <- [nil, 1, :x, %{}, ~c"abc", [], <<0xFF, 0xFE>>] do
+        assert Soundex.encode(name) == ""
+        refute Soundex.match?(name, name)
+        refute Soundex.match?(name, "Robert")
+      end
+    end
+  end
 end

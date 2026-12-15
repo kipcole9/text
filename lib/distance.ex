@@ -34,11 +34,22 @@ defmodule Text.Distance do
   |---|---|---|---|
   | `levenshtein/2` | non-negative integer | `0..max(len(a), len(b))` | minimum number of insertions, deletions, and substitutions |
   | `damerau_levenshtein/2` | non-negative integer | `0..max(len(a), len(b))` | Levenshtein plus adjacent transposition (optimal-string-alignment variant) |
-  | `hamming/2` | non-negative integer | `0..len` (raises if lengths differ) | substitutions only |
+  | `hamming/2` | non-negative integer | `0..len` (`nil` if lengths differ) | substitutions only |
   | `jaro/2` | float | `0.0..1.0` | `1.0 - String.jaro_distance/2` |
   | `jaro_winkler/2` | float | `0.0..1.0` | Jaro with a prefix bonus, then `1.0 - similarity` |
 
+  ### Invalid input
+
+  Every function returns `nil` when either argument is not a valid
+  UTF-8 string, rather than raising: no distance, not even `0`,
+  describes such a pair. Unknown options, and options with an invalid
+  value, are ignored and the default applies.
+
   """
+
+  @default_n 2
+  @default_max_prefix 4
+  @default_prefix_scale 0.1
 
   @doc """
   Returns the Levenshtein distance between `a` and `b`.
@@ -55,7 +66,8 @@ defmodule Text.Distance do
 
   ### Returns
 
-  * A non-negative integer.
+  * A non-negative integer, or `nil` when `a` or `b` is not a valid
+    UTF-8 string.
 
   ### Examples
 
@@ -72,11 +84,13 @@ defmodule Text.Distance do
       1
 
   """
-  @spec levenshtein(String.t(), String.t()) :: non_neg_integer()
-  def levenshtein(a, b) when is_binary(a) and is_binary(b) do
-    a_graphemes = String.graphemes(a)
-    b_graphemes = String.graphemes(b)
-    do_levenshtein(a_graphemes, b_graphemes)
+  @spec levenshtein(String.t(), String.t()) :: non_neg_integer() | nil
+  def levenshtein(a, b) do
+    if strings?(a, b) do
+      do_levenshtein(String.graphemes(a), String.graphemes(b))
+    else
+      nil
+    end
   end
 
   defp do_levenshtein([], b), do: length(b)
@@ -136,7 +150,8 @@ defmodule Text.Distance do
 
   ### Returns
 
-  * A non-negative integer.
+  * A non-negative integer, or `nil` when `a` or `b` is not a valid
+    UTF-8 string.
 
   ### Examples
 
@@ -153,12 +168,23 @@ defmodule Text.Distance do
       3
 
   """
-  @spec damerau_levenshtein(String.t(), String.t()) :: non_neg_integer()
-  def damerau_levenshtein(a, b) when is_binary(a) and is_binary(b) do
-    a_arr = a |> String.graphemes() |> List.to_tuple()
-    b_arr = b |> String.graphemes() |> List.to_tuple()
+  @spec damerau_levenshtein(String.t(), String.t()) :: non_neg_integer() | nil
+  def damerau_levenshtein(a, b) do
+    if strings?(a, b) do
+      a_arr =
+        a
+        |> String.graphemes()
+        |> List.to_tuple()
 
-    do_damerau_levenshtein(a_arr, b_arr)
+      b_arr =
+        b
+        |> String.graphemes()
+        |> List.to_tuple()
+
+      do_damerau_levenshtein(a_arr, b_arr)
+    else
+      nil
+    end
   end
 
   defp do_damerau_levenshtein(a_arr, b_arr) do
@@ -214,8 +240,8 @@ defmodule Text.Distance do
   Returns the Hamming distance between two equal-length strings.
 
   The Hamming distance is the number of grapheme positions at which the
-  two strings differ. It is undefined for strings of different length;
-  passing such strings raises `ArgumentError`.
+  two strings differ. It is undefined for strings of different length,
+  so `nil` is returned for them.
 
   ### Arguments
 
@@ -225,9 +251,13 @@ defmodule Text.Distance do
 
   ### Returns
 
-  * A non-negative integer.
+  * A non-negative integer, or `nil` when `a` and `b` differ in
+    grapheme length or either is not a valid UTF-8 string.
 
   ### Examples
+
+      iex> Text.Distance.hamming("abc", "ab")
+      nil
 
       iex> Text.Distance.hamming("karolin", "kathrin")
       3
@@ -242,20 +272,29 @@ defmodule Text.Distance do
       0
 
   """
-  @spec hamming(String.t(), String.t()) :: non_neg_integer()
-  def hamming(a, b) when is_binary(a) and is_binary(b) do
-    a_graphemes = String.graphemes(a)
-    b_graphemes = String.graphemes(b)
-
-    if length(a_graphemes) != length(b_graphemes) do
-      raise ArgumentError,
-            "Hamming distance is undefined for strings of different grapheme " <>
-              "length (#{length(a_graphemes)} vs #{length(b_graphemes)})"
+  @spec hamming(String.t(), String.t()) :: non_neg_integer() | nil
+  def hamming(a, b) do
+    if strings?(a, b) do
+      count_differences(String.graphemes(a), String.graphemes(b), 0)
+    else
+      nil
     end
+  end
 
-    a_graphemes
-    |> Enum.zip(b_graphemes)
-    |> Enum.count(fn {x, y} -> x != y end)
+  defp count_differences([], [], count) do
+    count
+  end
+
+  defp count_differences([same | a_rest], [same | b_rest], count) do
+    count_differences(a_rest, b_rest, count)
+  end
+
+  defp count_differences([_ | a_rest], [_ | b_rest], count) do
+    count_differences(a_rest, b_rest, count + 1)
+  end
+
+  defp count_differences(_a_rest, _b_rest, _count) do
+    nil
   end
 
   @doc """
@@ -275,7 +314,8 @@ defmodule Text.Distance do
 
   ### Returns
 
-  * A float in `[0.0, 1.0]`.
+  * A float in `[0.0, 1.0]`, or `nil` when `a` or `b` is not a valid
+    UTF-8 string.
 
   ### Examples
 
@@ -292,9 +332,13 @@ defmodule Text.Distance do
       0.0
 
   """
-  @spec jaro(String.t(), String.t()) :: float()
-  def jaro(a, b) when is_binary(a) and is_binary(b) do
-    1.0 - String.jaro_distance(a, b)
+  @spec jaro(String.t(), String.t()) :: float() | nil
+  def jaro(a, b) do
+    if strings?(a, b) do
+      1.0 - String.jaro_distance(a, b)
+    else
+      nil
+    end
   end
 
   @doc """
@@ -313,16 +357,21 @@ defmodule Text.Distance do
 
   ### Options
 
-  * `:prefix_scale` — the per-grapheme prefix bonus, traditionally
-    `0.1` (the maximum value before Jaro-Winkler can exceed 1.0).
-    Defaults to `0.1`.
+  * `:prefix_scale` — the per-grapheme prefix bonus, a non-negative
+    number no greater than `1 / :max_prefix_length` (above that the
+    similarity can exceed `1.0`). Defaults to `0.1`, or to
+    `1 / :max_prefix_length` when that is smaller.
 
   * `:max_prefix_length` — the prefix length is capped at this many
-    graphemes. Defaults to `4`.
+    graphemes, a non-negative integer. Defaults to `4`.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
-  * A float in `[0.0, 1.0]`.
+  * A float in `[0.0, 1.0]`, or `nil` when `a` or `b` is not a valid
+    UTF-8 string.
 
   ### Examples
 
@@ -336,14 +385,44 @@ defmodule Text.Distance do
       0.0
 
   """
-  @spec jaro_winkler(String.t(), String.t(), keyword()) :: float()
-  def jaro_winkler(a, b, options \\ []) when is_binary(a) and is_binary(b) do
-    prefix_scale = Keyword.get(options, :prefix_scale, 0.1)
-    max_prefix = Keyword.get(options, :max_prefix_length, 4)
+  @spec jaro_winkler(String.t(), String.t(), keyword()) :: float() | nil
+  def jaro_winkler(a, b, options \\ []) do
+    if strings?(a, b) do
+      jaro_winkler_valid(a, b, Text.Options.keyword(options))
+    else
+      nil
+    end
+  end
+
+  defp jaro_winkler_valid(a, b, options) do
+    max_prefix =
+      Text.Options.get(options, :max_prefix_length, @default_max_prefix, &non_negative_integer?/1)
+
+    prefix_scale =
+      Text.Options.get(
+        options,
+        :prefix_scale,
+        default_prefix_scale(max_prefix),
+        &prefix_scale?(&1, max_prefix)
+      )
 
     similarity = String.jaro_distance(a, b)
     prefix = common_prefix_length(a, b, max_prefix)
     1.0 - (similarity + prefix * prefix_scale * (1.0 - similarity))
+  end
+
+  # The largest scale that keeps the similarity within `1.0` is
+  # `1 / max_prefix`; the traditional `0.1` is used when it fits.
+  defp default_prefix_scale(max_prefix) when max_prefix > 10 do
+    1 / max_prefix
+  end
+
+  defp default_prefix_scale(_max_prefix) do
+    @default_prefix_scale
+  end
+
+  defp prefix_scale?(scale, max_prefix) do
+    is_number(scale) and scale >= 0 and scale * max_prefix <= 1
   end
 
   defp common_prefix_length(a, b, max) do
@@ -373,13 +452,17 @@ defmodule Text.Distance do
 
   ### Options
 
-  * `:n` — n-gram size in graphemes. Defaults to `2` (character
-    bigrams).
+  * `:n` — n-gram size in graphemes, a positive integer. Defaults to
+    `2` (character bigrams).
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
   * A float in `[0.0, 1.0]`. `0.0` for identical strings; `1.0`
-    when the n-gram sets are completely disjoint.
+    when the n-gram sets are completely disjoint; `nil` when `a` or
+    `b` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -393,14 +476,18 @@ defmodule Text.Distance do
       1.0
 
   """
-  @spec jaccard(String.t(), String.t(), keyword()) :: float()
-  def jaccard(a, b, options \\ []) when is_binary(a) and is_binary(b) do
-    n = Keyword.get(options, :n, 2)
-    {intersection, union} = intersection_and_union_sizes(a, b, n)
+  @spec jaccard(String.t(), String.t(), keyword()) :: float() | nil
+  def jaccard(a, b, options \\ []) do
+    if strings?(a, b) do
+      {intersection, union} = intersection_and_union_sizes(a, b, ngram_size(options))
 
-    case union do
-      0 -> 0.0
-      _ -> 1.0 - intersection / union
+      if union == 0 do
+        0.0
+      else
+        1.0 - intersection / union
+      end
+    else
+      nil
     end
   end
 
@@ -420,12 +507,17 @@ defmodule Text.Distance do
 
   ### Options
 
-  * `:n` — n-gram size in graphemes. Defaults to `2`.
+  * `:n` — n-gram size in graphemes, a positive integer. Defaults to
+    `2`.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
   * A float in `[0.0, 1.0]`. `0.0` for identical strings; `1.0`
-    when the n-gram sets are completely disjoint.
+    when the n-gram sets are completely disjoint; `nil` when `a` or
+    `b` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -439,15 +531,19 @@ defmodule Text.Distance do
       1.0
 
   """
-  @spec sorensen_dice(String.t(), String.t(), keyword()) :: float()
-  def sorensen_dice(a, b, options \\ []) when is_binary(a) and is_binary(b) do
-    n = Keyword.get(options, :n, 2)
-    {intersection, size_a, size_b} = intersection_and_sizes(a, b, n)
-    total = size_a + size_b
+  @spec sorensen_dice(String.t(), String.t(), keyword()) :: float() | nil
+  def sorensen_dice(a, b, options \\ []) do
+    if strings?(a, b) do
+      {intersection, size_a, size_b} = intersection_and_sizes(a, b, ngram_size(options))
+      total = size_a + size_b
 
-    case total do
-      0 -> 0.0
-      _ -> 1.0 - 2 * intersection / total
+      if total == 0 do
+        0.0
+      else
+        1.0 - 2 * intersection / total
+      end
+    else
+      nil
     end
   end
 
@@ -472,7 +568,7 @@ defmodule Text.Distance do
 
   ### Returns
 
-  * A float in `[0.0, 1.0]`. Identical to the result of
+  * A float in `[0.0, 1.0]`, or `nil`. Identical to the result of
     `jaccard/3` with the same arguments.
 
   ### Examples
@@ -481,7 +577,7 @@ defmodule Text.Distance do
       true
 
   """
-  @spec tanimoto(String.t(), String.t(), keyword()) :: float()
+  @spec tanimoto(String.t(), String.t(), keyword()) :: float() | nil
   defdelegate tanimoto(a, b, options \\ []), to: __MODULE__, as: :jaccard
 
   @doc """
@@ -498,12 +594,17 @@ defmodule Text.Distance do
 
   ### Options
 
-  * `:n` — n-gram size in graphemes. Defaults to `2`.
+  * `:n` — n-gram size in graphemes, a positive integer. Defaults to
+    `2`.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
   * A float in `[0.0, 1.0]`. `0.0` for identical strings; `1.0`
-    when the n-gram sets are completely disjoint.
+    when the n-gram sets are completely disjoint; `nil` when `a` or
+    `b` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -517,15 +618,38 @@ defmodule Text.Distance do
       1.0
 
   """
-  @spec cosine(String.t(), String.t(), keyword()) :: float()
-  def cosine(a, b, options \\ []) when is_binary(a) and is_binary(b) do
-    n = Keyword.get(options, :n, 2)
-    {intersection, size_a, size_b} = intersection_and_sizes(a, b, n)
+  @spec cosine(String.t(), String.t(), keyword()) :: float() | nil
+  def cosine(a, b, options \\ []) do
+    if strings?(a, b) do
+      {intersection, size_a, size_b} = intersection_and_sizes(a, b, ngram_size(options))
+      product = size_a * size_b
 
-    case size_a * size_b do
-      0 -> 0.0
-      product -> 1.0 - intersection / :math.sqrt(product)
+      if product == 0 do
+        0.0
+      else
+        1.0 - intersection / :math.sqrt(product)
+      end
+    else
+      nil
     end
+  end
+
+  defp strings?(a, b) do
+    Text.Options.string?(a) and Text.Options.string?(b)
+  end
+
+  defp ngram_size(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.get(:n, @default_n, &positive_integer?/1)
+  end
+
+  defp positive_integer?(value) do
+    is_integer(value) and value > 0
+  end
+
+  defp non_negative_integer?(value) do
+    is_integer(value) and value >= 0
   end
 
   # Compute the intersection size and union size of two strings'

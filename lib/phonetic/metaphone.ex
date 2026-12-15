@@ -51,13 +51,17 @@ defmodule Text.Phonetic.Metaphone do
 
   ### Options
 
-  * `:max_length` — truncate the output to this many characters.
-    Defaults to no truncation. Pass `4` to mimic Soundex's fixed length.
+  * `:max_length` — truncate the output to this many characters, a
+    non-negative integer. Defaults to `nil`, no truncation. Pass `4`
+    to mimic Soundex's fixed length.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
   * An uppercase ASCII string. Returns `""` for empty or letter-free
-    input.
+    input, or a `word` that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -78,9 +82,25 @@ defmodule Text.Phonetic.Metaphone do
 
   """
   @spec encode(String.t(), keyword()) :: String.t()
-  def encode(word, options \\ []) when is_binary(word) do
-    max_length = Keyword.get(options, :max_length)
+  def encode(word, options \\ []) do
+    if Text.Options.string?(word) do
+      encode_word(word, max_length(options))
+    else
+      ""
+    end
+  end
 
+  defp max_length(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.get(:max_length, nil, &max_length?/1)
+  end
+
+  defp max_length?(value) do
+    is_nil(value) or (is_integer(value) and value >= 0)
+  end
+
+  defp encode_word(word, max_length) do
     word
     |> String.upcase()
     |> String.replace(~r/[^A-Z]/, "")
@@ -108,7 +128,8 @@ defmodule Text.Phonetic.Metaphone do
   ### Returns
 
   * `true` when both inputs produce a non-empty Metaphone code and
-    the codes are equal.
+    the codes are equal. `false` when either is not a valid UTF-8
+    string.
 
   * `false` otherwise.
 
@@ -125,7 +146,7 @@ defmodule Text.Phonetic.Metaphone do
 
   """
   @spec match?(String.t(), String.t(), keyword()) :: boolean()
-  def match?(word_a, word_b, options \\ []) when is_binary(word_a) and is_binary(word_b) do
+  def match?(word_a, word_b, options \\ []) do
     code_a = encode(word_a, options)
     code_a != "" and code_a == encode(word_b, options)
   end

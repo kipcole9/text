@@ -171,4 +171,38 @@ defmodule Text.SimilarityTest do
       assert Similarity.jaro_winkler("hello", "hello") == 1.0
     end
   end
+
+  describe "invalid input" do
+    @similarities [:jaccard, :dice, :overlap, :cosine]
+
+    test "an argument that is neither a valid string nor a token enumerable scores 0.0" do
+      for invalid <- [nil, 1, 1.5, :x, {:a}, [:a | :b], <<0xFF, 0xFE>>],
+          similarity <- @similarities do
+        assert apply(Similarity, similarity, [invalid, "night"]) == 0.0
+        assert apply(Similarity, similarity, ["night", invalid]) == 0.0
+      end
+    end
+
+    test "jaro/2 and jaro_winkler/3 score 0.0 for a string that is not valid UTF-8" do
+      for invalid <- [nil, 1, :x, ~c"ab", <<0xFF, 0xFE>>] do
+        assert Similarity.jaro(invalid, "night") == 0.0
+        assert Similarity.jaro_winkler("night", invalid) == 0.0
+      end
+    end
+
+    test "token enumerables other than lists are accepted" do
+      assert Similarity.jaccard(MapSet.new(~w[a b]), ~w[b c]) ==
+               Similarity.jaccard(~w[a b], ~w[b c])
+
+      assert Similarity.cosine(1..3, [2, 3, 4]) == Similarity.cosine([1, 2, 3], [2, 3, 4])
+    end
+
+    test "an invalid :n takes the default" do
+      for options <- [nil, "x", 1, [1, 2], [n: 0], [n: -1], [n: "1"]],
+          similarity <- @similarities do
+        assert apply(Similarity, similarity, ["night", "nacht", options]) ==
+                 apply(Similarity, similarity, ["night", "nacht"])
+      end
+    end
+  end
 end

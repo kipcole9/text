@@ -41,6 +41,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
   alias Text.Clean
 
+  @default_max_length 4
+
   @typedoc "A `{primary, alternate}` code pair returned by `encode/2`."
   @type code :: {String.t(), String.t()}
 
@@ -59,15 +61,18 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
   ### Options
 
-  * `:max_length` — truncate both codes to this many characters.
-    Defaults to `4` (the canonical Philips length); pass `nil` to
-    skip truncation.
+  * `:max_length` — truncate both codes to this many characters, a
+    positive integer. Defaults to `4` (the canonical Philips length);
+    pass `nil` to skip truncation.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
   * A 2-tuple `{primary, alternate}` of uppercase ASCII strings.
-    Returns `{"", ""}` for empty input or input containing no Latin
-    letters.
+    Returns `{"", ""}` for empty input, input containing no Latin
+    letters, or a `name` that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -82,9 +87,25 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
   """
   @spec encode(String.t(), keyword()) :: code()
-  def encode(name, options \\ []) when is_binary(name) do
-    max_length = Keyword.get(options, :max_length, 4)
+  def encode(name, options \\ []) do
+    if Text.Options.string?(name) do
+      encode_name(name, max_length(options))
+    else
+      {"", ""}
+    end
+  end
 
+  defp max_length(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.get(:max_length, @default_max_length, &max_length?/1)
+  end
+
+  defp max_length?(value) do
+    is_nil(value) or (is_integer(value) and value > 0)
+  end
+
+  defp encode_name(name, max_length) do
     case prepare(name) do
       [] ->
         {"", ""}
@@ -121,7 +142,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
     (`primary_a`/`primary_b`, `primary_a`/`alternate_b`,
     `alternate_a`/`primary_b`, `alternate_a`/`alternate_b`) match.
 
-  * `false` otherwise.
+  * `false` otherwise, including when either input is not a valid
+    UTF-8 string.
 
   ### Examples
 
@@ -133,7 +155,7 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
   """
   @spec match?(String.t(), String.t(), keyword()) :: boolean()
-  def match?(name_a, name_b, options \\ []) when is_binary(name_a) and is_binary(name_b) do
+  def match?(name_a, name_b, options \\ []) do
     {p_a, a_a} = encode(name_a, options)
     {p_b, a_b} = encode(name_b, options)
 

@@ -81,7 +81,8 @@ defmodule Text.Phonetic.Soundex do
   ### Returns
 
   * A four-character string of the form `<letter><digit><digit><digit>`,
-    e.g. `"R163"`. Returns `""` for an empty or letter-free input.
+    e.g. `"R163"`. Returns `""` for an empty or letter-free input, or
+    a `word` that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -114,13 +115,26 @@ defmodule Text.Phonetic.Soundex do
 
   """
   @spec encode(String.t()) :: String.t()
-  def encode(word) when is_binary(word) do
-    letters = String.upcase(word) |> String.replace(~r/[^A-Z]/, "")
-
-    case letters do
-      "" -> ""
-      <<first::utf8, rest::binary>> -> build_code(<<first::utf8>>, rest)
+  def encode(word) do
+    if Text.Options.string?(word) do
+      encode_letters(letters(word))
+    else
+      ""
     end
+  end
+
+  defp letters(word) do
+    word
+    |> String.upcase()
+    |> String.replace(~r/[^A-Z]/, "")
+  end
+
+  defp encode_letters("") do
+    ""
+  end
+
+  defp encode_letters(<<first::utf8, rest::binary>>) do
+    build_code(<<first::utf8>>, rest)
   end
 
   defp build_code(first_letter, rest) do
@@ -155,7 +169,7 @@ defmodule Text.Phonetic.Soundex do
   ### Returns
 
   * `true` when both inputs produce a non-empty Soundex code and the
-    codes are equal.
+    codes are equal. `false` when either is not a valid UTF-8 string.
 
   * `false` otherwise (including when either input is empty or
     contains no letters).
@@ -176,7 +190,7 @@ defmodule Text.Phonetic.Soundex do
 
   """
   @spec match?(String.t(), String.t()) :: boolean()
-  def match?(name_a, name_b) when is_binary(name_a) and is_binary(name_b) do
+  def match?(name_a, name_b) do
     code_a = encode(name_a)
     code_a != "" and code_a == encode(name_b)
   end

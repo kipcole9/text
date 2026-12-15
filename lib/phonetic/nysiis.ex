@@ -47,14 +47,18 @@ defmodule Text.Phonetic.NYSIIS do
 
   ### Options
 
-  * `:max_length` — truncate the resulting code to this length.
-    Pass `6` for the classical Taft NYSIIS. Defaults to `nil`
-    (no truncation).
+  * `:max_length` — truncate the resulting code to this length, a
+    positive integer. Pass `6` for the classical Taft NYSIIS.
+    Defaults to `nil` (no truncation).
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
   * The NYSIIS code as an uppercase ASCII string. Returns `""` for
-    empty input or input with no Latin letters.
+    empty input, input with no Latin letters, or a `name` that is not
+    a valid UTF-8 string.
 
   ### Examples
 
@@ -69,9 +73,25 @@ defmodule Text.Phonetic.NYSIIS do
 
   """
   @spec encode(String.t(), keyword()) :: String.t()
-  def encode(name, options \\ []) when is_binary(name) do
-    max_length = Keyword.get(options, :max_length)
+  def encode(name, options \\ []) do
+    if Text.Options.string?(name) do
+      encode_name(name, max_length(options))
+    else
+      ""
+    end
+  end
 
+  defp max_length(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.get(:max_length, nil, &max_length?/1)
+  end
+
+  defp max_length?(value) do
+    is_nil(value) or (is_integer(value) and value > 0)
+  end
+
+  defp encode_name(name, max_length) do
     case prepare(name) do
       [] ->
         ""
@@ -102,7 +122,7 @@ defmodule Text.Phonetic.NYSIIS do
   ### Returns
 
   * `true` when both inputs produce a non-empty NYSIIS code and the
-    codes are equal.
+    codes are equal. `false` when either is not a valid UTF-8 string.
 
   * `false` otherwise (including when either input is empty or
     contains no Latin letters).
@@ -117,7 +137,7 @@ defmodule Text.Phonetic.NYSIIS do
 
   """
   @spec match?(String.t(), String.t(), keyword()) :: boolean()
-  def match?(name_a, name_b, options \\ []) when is_binary(name_a) and is_binary(name_b) do
+  def match?(name_a, name_b, options \\ []) do
     code_a = encode(name_a, options)
     code_a != "" and code_a == encode(name_b, options)
   end

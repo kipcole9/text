@@ -123,4 +123,21 @@ defmodule Text.Phonetic.DoubleMetaphoneTest do
       refute DoubleMetaphone.match?("anything", "")
     end
   end
+
+  describe "invalid input" do
+    test "a name that is not a valid UTF-8 string has no code and matches nothing" do
+      for name <- [nil, 1, :x, %{}, ~c"abc", [], <<0xFF, 0xFE>>] do
+        assert DoubleMetaphone.encode(name) == {"", ""}
+        refute DoubleMetaphone.match?(name, name)
+        refute DoubleMetaphone.match?(name, "Robert")
+      end
+    end
+
+    test "invalid options are ignored and the defaults apply" do
+      for options <- [nil, "x", 1, [1, 2], [max_length: 0], [max_length: -1], [max_length: "2"]] do
+        assert DoubleMetaphone.encode("Schwarzenegger", options) ==
+                 DoubleMetaphone.encode("Schwarzenegger")
+      end
+    end
+  end
 end

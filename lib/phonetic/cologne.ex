@@ -94,7 +94,8 @@ defmodule Text.Phonetic.Cologne do
   ### Returns
 
   * A digit string. The first character is always `0`–`8`. Returns
-    `""` for empty input or input containing no Latin letters.
+    `""` for empty input, input containing no Latin letters, or a
+    `name` that is not a valid UTF-8 string.
 
   ### Examples
 
@@ -106,11 +107,22 @@ defmodule Text.Phonetic.Cologne do
 
   """
   @spec encode(String.t()) :: String.t()
-  def encode(name) when is_binary(name) do
-    case prepare(name) do
-      [] -> ""
-      letters -> letters |> walk() |> finalise()
+  def encode(name) do
+    if Text.Options.string?(name) do
+      encode_letters(prepare(name))
+    else
+      ""
     end
+  end
+
+  defp encode_letters([]) do
+    ""
+  end
+
+  defp encode_letters(letters) do
+    letters
+    |> walk()
+    |> finalise()
   end
 
   @doc """
@@ -126,7 +138,7 @@ defmodule Text.Phonetic.Cologne do
   ### Returns
 
   * `true` when both inputs produce a non-empty Kölner code and the
-    codes are equal.
+    codes are equal. `false` when either is not a valid UTF-8 string.
 
   * `false` otherwise.
 
@@ -143,7 +155,7 @@ defmodule Text.Phonetic.Cologne do
 
   """
   @spec match?(String.t(), String.t()) :: boolean()
-  def match?(name_a, name_b) when is_binary(name_a) and is_binary(name_b) do
+  def match?(name_a, name_b) do
     code_a = encode(name_a)
     code_a != "" and code_a == encode(name_b)
   end

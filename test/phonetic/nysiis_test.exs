@@ -82,4 +82,20 @@ defmodule Text.Phonetic.NYSIISTest do
       refute NYSIIS.match?("anything", "")
     end
   end
+
+  describe "invalid input" do
+    test "a name that is not a valid UTF-8 string has no code and matches nothing" do
+      for name <- [nil, 1, :x, %{}, ~c"abc", [], <<0xFF, 0xFE>>] do
+        assert NYSIIS.encode(name) == ""
+        refute NYSIIS.match?(name, name)
+        refute NYSIIS.match?(name, "Robert")
+      end
+    end
+
+    test "invalid options are ignored and the defaults apply" do
+      for options <- [nil, "x", 1, [1, 2], [max_length: 0], [max_length: -1], [max_length: "2"]] do
+        assert NYSIIS.encode("Schwarzenegger", options) == NYSIIS.encode("Schwarzenegger")
+      end
+    end
+  end
 end

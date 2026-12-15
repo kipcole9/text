@@ -43,6 +43,14 @@ defmodule Text.Similarity do
   | `jaro/2` | `1.0 - Text.Distance.jaro/2` | `0.0..1.0` | Same as `String.jaro_distance/2` |
   | `jaro_winkler/3` | `1.0 - Text.Distance.jaro_winkler/3` | `0.0..1.0` | Jaro with prefix bonus |
 
+  ### Invalid input
+
+  Every function returns `0.0` rather than raising when an argument is
+  neither a valid UTF-8 string nor a token enumerable (`nil`, a
+  number, a tuple, an improper list, a string that is not valid
+  UTF-8). Unknown options, and options with an invalid value, are
+  ignored and the default applies.
+
   """
 
   @default_n 2
@@ -68,12 +76,17 @@ defmodule Text.Similarity do
 
   ### Options
 
-  * `:n` — the n-gram size used when `a` or `b` is a string. Defaults
-    to `#{@default_n}`. Ignored when both inputs are pre-tokenized.
+  * `:n` — the n-gram size used when `a` or `b` is a string, a
+    positive integer. Defaults to `#{@default_n}`. Ignored when both
+    inputs are pre-tokenized.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
-  * A float in `[0.0, 1.0]`.
+  * A float in `[0.0, 1.0]`. `0.0` is returned when `a` or `b` is
+    neither a valid UTF-8 string nor a token enumerable.
 
   ### Examples
 
@@ -102,9 +115,15 @@ defmodule Text.Similarity do
   @dialyzer {:nowarn_function, jaccard: 2, jaccard: 3, dice: 2, dice: 3, overlap: 2, overlap: 3}
   @spec jaccard(bag(), bag(), keyword()) :: float()
   def jaccard(a, b, options \\ []) do
-    {a_set, b_set} = to_sets(a, b, options)
-    intersect = MapSet.intersection(a_set, b_set) |> MapSet.size()
-    union = MapSet.union(a_set, b_set) |> MapSet.size()
+    case to_sets(a, b, options) do
+      {:ok, a_set, b_set} -> jaccard_sets(a_set, b_set)
+      :error -> 0.0
+    end
+  end
+
+  defp jaccard_sets(a_set, b_set) do
+    intersect = MapSet.size(MapSet.intersection(a_set, b_set))
+    union = MapSet.size(MapSet.union(a_set, b_set))
 
     if union == 0 do
       1.0
@@ -129,11 +148,16 @@ defmodule Text.Similarity do
 
   ### Options
 
-  * `:n` — n-gram size when inputs are strings. Defaults to `#{@default_n}`.
+  * `:n` — n-gram size when inputs are strings, a positive integer.
+    Defaults to `#{@default_n}`.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
-  * A float in `[0.0, 1.0]`.
+  * A float in `[0.0, 1.0]`. `0.0` is returned when `a` or `b` is
+    neither a valid UTF-8 string nor a token enumerable.
 
   ### Examples
 
@@ -152,10 +176,16 @@ defmodule Text.Similarity do
   """
   @spec dice(bag(), bag(), keyword()) :: float()
   def dice(a, b, options \\ []) do
-    {a_set, b_set} = to_sets(a, b, options)
+    case to_sets(a, b, options) do
+      {:ok, a_set, b_set} -> dice_sets(a_set, b_set)
+      :error -> 0.0
+    end
+  end
+
+  defp dice_sets(a_set, b_set) do
     a_size = MapSet.size(a_set)
     b_size = MapSet.size(b_set)
-    intersect = MapSet.intersection(a_set, b_set) |> MapSet.size()
+    intersect = MapSet.size(MapSet.intersection(a_set, b_set))
 
     if a_size + b_size == 0 do
       1.0
@@ -181,11 +211,16 @@ defmodule Text.Similarity do
 
   ### Options
 
-  * `:n` — n-gram size when inputs are strings. Defaults to `#{@default_n}`.
+  * `:n` — n-gram size when inputs are strings, a positive integer.
+    Defaults to `#{@default_n}`.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
-  * A float in `[0.0, 1.0]`.
+  * A float in `[0.0, 1.0]`. `0.0` is returned when `a` or `b` is
+    neither a valid UTF-8 string nor a token enumerable.
 
   ### Examples
 
@@ -204,10 +239,16 @@ defmodule Text.Similarity do
   """
   @spec overlap(bag(), bag(), keyword()) :: float()
   def overlap(a, b, options \\ []) do
-    {a_set, b_set} = to_sets(a, b, options)
+    case to_sets(a, b, options) do
+      {:ok, a_set, b_set} -> overlap_sets(a_set, b_set)
+      :error -> 0.0
+    end
+  end
+
+  defp overlap_sets(a_set, b_set) do
     a_size = MapSet.size(a_set)
     b_size = MapSet.size(b_set)
-    intersect = MapSet.intersection(a_set, b_set) |> MapSet.size()
+    intersect = MapSet.size(MapSet.intersection(a_set, b_set))
     smaller = min(a_size, b_size)
 
     cond do
@@ -238,11 +279,16 @@ defmodule Text.Similarity do
 
   ### Options
 
-  * `:n` — n-gram size when inputs are strings. Defaults to `#{@default_n}`.
+  * `:n` — n-gram size when inputs are strings, a positive integer.
+    Defaults to `#{@default_n}`.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
-  * A float in `[0.0, 1.0]`.
+  * A float in `[0.0, 1.0]`. `0.0` is returned when `a` or `b` is
+    neither a valid UTF-8 string nor a token enumerable.
 
   ### Examples
 
@@ -261,8 +307,13 @@ defmodule Text.Similarity do
   """
   @spec cosine(bag(), bag(), keyword()) :: float()
   def cosine(a, b, options \\ []) do
-    {a_freq, b_freq} = to_freqs(a, b, options)
+    case to_bags(a, b, options) do
+      {:ok, a_bag, b_bag} -> cosine_frequencies(count_terms(a_bag), count_terms(b_bag))
+      :error -> 0.0
+    end
+  end
 
+  defp cosine_frequencies(a_freq, b_freq) do
     case {map_size(a_freq), map_size(b_freq)} do
       {0, 0} ->
         1.0
@@ -291,21 +342,6 @@ defmodule Text.Similarity do
     Enum.reduce(values, 0, fn v, acc -> acc + v * v end)
   end
 
-  defp to_freqs(a, b, options) do
-    n = Keyword.get(options, :n, @default_n)
-    {to_freq(a, n), to_freq(b, n)}
-  end
-
-  defp to_freq(string, n) when is_binary(string) do
-    string
-    |> string_to_ngrams(n)
-    |> count_terms()
-  end
-
-  defp to_freq(other, _n) do
-    count_terms(other)
-  end
-
   defp count_terms(enumerable) do
     Enum.reduce(enumerable, %{}, fn term, acc ->
       Map.update(acc, term, 1, &(&1 + 1))
@@ -329,7 +365,8 @@ defmodule Text.Similarity do
   ### Returns
 
   * A float in `[0.0, 1.0]` where `1.0` means identical and `0.0`
-    means completely different.
+    means completely different. `0.0` is returned when `a` or `b` is
+    not a valid UTF-8 string.
 
   ### Examples
 
@@ -341,8 +378,12 @@ defmodule Text.Similarity do
 
   """
   @spec jaro(String.t(), String.t()) :: float()
-  def jaro(a, b) when is_binary(a) and is_binary(b) do
-    String.jaro_distance(a, b)
+  def jaro(a, b) do
+    if Text.Options.string?(a) and Text.Options.string?(b) do
+      String.jaro_distance(a, b)
+    else
+      0.0
+    end
   end
 
   @doc """
@@ -363,9 +404,12 @@ defmodule Text.Similarity do
 
   * `:max_prefix_length` — defaults to `4`.
 
+  See `Text.Distance.jaro_winkler/3` for the valid values.
+
   ### Returns
 
-  * A float in `[0.0, 1.0]`.
+  * A float in `[0.0, 1.0]`, or `0.0` when `a` or `b` is not a valid
+    UTF-8 string.
 
   ### Examples
 
@@ -377,26 +421,80 @@ defmodule Text.Similarity do
 
   """
   @spec jaro_winkler(String.t(), String.t(), keyword()) :: float()
-  def jaro_winkler(a, b, options \\ []) when is_binary(a) and is_binary(b) do
-    1.0 - Text.Distance.jaro_winkler(a, b, options)
+  def jaro_winkler(a, b, options \\ []) do
+    distance = Text.Distance.jaro_winkler(a, b, options)
+
+    if is_nil(distance) do
+      0.0
+    else
+      1.0 - distance
+    end
   end
 
   # ---- internal helpers --------------------------------------------------
 
   defp to_sets(a, b, options) do
-    n = Keyword.get(options, :n, @default_n)
-    {MapSet.new(to_bag(a, n)), MapSet.new(to_bag(b, n))}
+    case to_bags(a, b, options) do
+      {:ok, a_bag, b_bag} -> {:ok, MapSet.new(a_bag), MapSet.new(b_bag)}
+      :error -> :error
+    end
+  end
+
+  # Both arguments as token lists, or `:error` when either is neither a
+  # valid string nor an enumerable of tokens.
+  defp to_bags(a, b, options) do
+    n =
+      options
+      |> Text.Options.keyword()
+      |> Text.Options.get(:n, @default_n, &positive_integer?/1)
+
+    with {:ok, a_bag} <- to_bag(a, n),
+         {:ok, b_bag} <- to_bag(b, n) do
+      {:ok, a_bag, b_bag}
+    end
   end
 
   defp to_bag(string, n) when is_binary(string) do
-    string_to_ngrams(string, n)
+    if Text.Options.string?(string) do
+      {:ok, string_to_ngrams(string, n)}
+    else
+      :error
+    end
+  end
+
+  defp to_bag(list, _n) when is_list(list) do
+    if proper_list?(list) do
+      {:ok, list}
+    else
+      :error
+    end
   end
 
   defp to_bag(other, _n) do
-    other
+    if is_nil(Enumerable.impl_for(other)) do
+      :error
+    else
+      {:ok, Enum.to_list(other)}
+    end
   end
 
-  defp string_to_ngrams(string, n) when n >= 1 do
+  defp proper_list?([]) do
+    true
+  end
+
+  defp proper_list?([_ | rest]) do
+    proper_list?(rest)
+  end
+
+  defp proper_list?(_tail) do
+    false
+  end
+
+  defp positive_integer?(value) do
+    is_integer(value) and value > 0
+  end
+
+  defp string_to_ngrams(string, n) do
     string
     |> String.graphemes()
     |> Enum.chunk_every(n, 1, :discard)
