@@ -20,7 +20,7 @@ defmodule Text.Extract.Url do
   Returns a `%{}` record on success or `{:error, reason}` on rejection.
   """
 
-  alias Text.Extract.{Link, Script, Tld, Twitter}
+  alias Text.Extract.{Link, Options, Script, Tld, Twitter}
 
   @typedoc "Parsed URL record."
   @type url_record :: %{
@@ -83,6 +83,9 @@ defmodule Text.Extract.Url do
     rules in `Text.Extract.Twitter` (t.co slug max 40 chars, English
     possessive `'s` stripping). Default `false`.
 
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
+
   ### Returns
 
   * `{:ok, record}` on success.
@@ -109,7 +112,7 @@ defmodule Text.Extract.Url do
     if raw == "" do
       {:error, :empty}
     else
-      do_validate(raw, {start, byte_size(raw)}, options)
+      do_validate(raw, {start, byte_size(raw)}, Options.normalize(options))
     end
   end
 

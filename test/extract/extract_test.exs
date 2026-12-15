@@ -336,5 +336,104 @@ defmodule Text.ExtractTest do
       assert result =~ ~s|href="https://xn--ber-goa.de"|
       assert result =~ ">über.de</a>"
     end
+
+    test "a renderer that is not a one-argument function is ignored" do
+      expected = render("see foo.com and a@b.com")
+
+      for renderer <- [:nope, "x", nil, fn -> "x" end, fn _a, _b -> "x" end] do
+        assert render("see foo.com and a@b.com",
+                 url_renderer: renderer,
+                 email_renderer: renderer
+               ) == expected
+      end
+    end
+
+    test "a renderer result that is not a string or iodata renders the original text" do
+      results = [42, nil, :atom, %{}, {:x}, {:safe, :bad}, [1_000_000], ["ok", :bad], [-1]]
+
+      for result <- results do
+        assert render("see foo.com & a@b.com",
+                 url_renderer: fn _entity -> result end,
+                 email_renderer: fn _entity -> result end
+               ) == "see foo.com &amp; a@b.com",
+               "renderer result #{inspect(result)}"
+      end
+    end
+
+    test "a renderer may return nested and improper iodata" do
+      result =
+        render("see foo.com",
+          url_renderer: fn entity -> [?<, ["b", ?>], entity.url | "</b>"] end
+        )
+
+      assert result == "see <b>foo.com</b>"
+    end
+  end
+
+  describe "invalid options" do
+    @text "see foo.com, https://example.org/p?q=1 and alice@example.com"
+
+    @invalid_options [
+      nil,
+      "x",
+      :x,
+      7,
+      [:x],
+      [{"tld_mode", :any}],
+      [{:tld_mode, :any, :extra}],
+      [tld_mode: :bogus],
+      [tld_mode: nil],
+      [require_scheme: "yes"],
+      [strict_idn: :maybe],
+      [twitter_quirks: 1],
+      [eai: "no"],
+      [schemes: nil],
+      [schemes: 5],
+      [href_scheme: "http"],
+      [url_renderer: :nope],
+      [unknown: true],
+      [{:tld_mode, :bogus} | :improper]
+    ]
+
+    for function <- [:urls, :emails, :all, :split] do
+      test "#{function}/2 ignores invalid options and applies the defaults" do
+        expected = apply(Extract, unquote(function), [@text, []])
+
+        for options <- @invalid_options do
+          assert apply(Extract, unquote(function), [@text, options]) == expected,
+                 "options #{inspect(options)}"
+        end
+      end
+    end
+
+    test "autolink/2 ignores invalid options and applies the defaults" do
+      expected = @text |> Extract.autolink() |> Phoenix.HTML.safe_to_string()
+
+      for options <- @invalid_options do
+        result =
+          @text
+          |> Extract.autolink(options)
+          |> Phoenix.HTML.safe_to_string()
+
+        assert result == expected, "options #{inspect(options)}"
+      end
+    end
+
+    test "options may be given as a map" do
+      assert Extract.urls(@text, %{require_scheme: true}) ==
+               Extract.urls(@text, require_scheme: true)
+    end
+
+    test "a single :schemes string is a one-element allowlist" do
+      assert [%{url: "https://example.org/p?q=1"}] =
+               Extract.urls(@text, schemes: "https", require_scheme: true)
+    end
+
+    test "non-string :schemes elements are dropped, narrowing the allowlist" do
+      assert [] = Extract.urls(@text, schemes: [:https, nil], require_scheme: true)
+
+      assert [%{url: "https://example.org/p?q=1"}] =
+               Extract.urls(@text, schemes: [:http, "https"], require_scheme: true)
+    end
   end
 end

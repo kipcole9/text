@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Extract.autolink/2` no longer writes `:url_attrs` and `:email_attrs` names unchecked, which allowed markup injection: invalid names, and values that are not strings, atoms or numbers, are dropped. An unknown `:href_scheme` now falls back to `https`.
 
+* Invalid or unknown options no longer make `Text.Extract`, `Text.Extract.Scanner.scan/2`, `Text.Extract.Url.validate/3` or `Text.Extract.Email.validate/3` raise; they are ignored and the defaults apply. An `autolink/2` renderer that is not a one-argument function is ignored, and one returning anything but a string or iodata renders the entity's text.
+
 ## [1.0.0] — 2026-09-20
 
 First stable release. No functional change from the unreleased 0.7 series; the version bump signals API stability across the surface documented in the README and guides.

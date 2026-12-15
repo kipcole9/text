@@ -32,6 +32,8 @@ defmodule Text.Extract.Scanner do
   candidates in source order. `kind` is `:url` or `:email`.
   """
 
+  alias Text.Extract.Options
+
   # Preceding byte allowlist: when the byte immediately before the
   # candidate falls in this set, the boundary is invalid. ASCII chars
   # only — Unicode preceders are always treated as valid breaks except
@@ -245,6 +247,16 @@ defmodule Text.Extract.Scanner do
 
   * `text` is a UTF-8 string.
 
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:twitter_quirks` — when `true`, CJK and format characters end a
+    URL candidate, as in twitter-text. Default `false`.
+
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
+
   ### Returns
 
   * A list of elements:
@@ -277,8 +289,9 @@ defmodule Text.Extract.Scanner do
       [{:text, "$invalid "}, {:url, "http://example.com", {9, 18}}]
 
   """
-  @spec scan(String.t()) :: [element()]
-  def scan(text, options \\ []) when is_binary(text) and is_list(options) do
+  @spec scan(String.t(), keyword()) :: [element()]
+  def scan(text, options \\ []) when is_binary(text) do
+    options = Options.normalize(options)
     emails = candidates(text, @email_regex, :email)
     email_set = MapSet.new(emails, fn {_kind, span} -> span end)
 

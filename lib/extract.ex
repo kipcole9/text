@@ -66,7 +66,7 @@ defmodule Text.Extract do
 
   """
 
-  alias Text.Extract.{Email, Scanner, Url}
+  alias Text.Extract.{Email, Options, Scanner, Url}
 
   # Characters an HTML attribute name may not contain, besides controls
   # and noncharacters (WHATWG HTML, "Attributes").
@@ -95,6 +95,9 @@ defmodule Text.Extract do
     UTS #39 checks of `Text.Extract.Script.safe_host?/2`. Default
     `false`.
 
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
+
   ### Returns
 
   * A list of URL records in document order. Each record has
@@ -113,6 +116,8 @@ defmodule Text.Extract do
   """
   @spec urls(String.t(), keyword()) :: [Url.url_record()]
   def urls(text, options \\ []) when is_binary(text) do
+    options = Options.normalize(options)
+
     text
     |> Scanner.scan(options)
     |> Enum.flat_map(fn
@@ -144,6 +149,9 @@ defmodule Text.Extract do
   * `:strict_idn` — when `true`, IDNA uses STD3 ASCII rules. Default
     `false`.
 
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
+
   ### Returns
 
   * A list of email records in document order. Each record has
@@ -161,6 +169,8 @@ defmodule Text.Extract do
   """
   @spec emails(String.t(), keyword()) :: [Email.email_record()]
   def emails(text, options \\ []) when is_binary(text) do
+    options = Options.normalize(options)
+
     text
     |> Scanner.scan(options)
     |> Enum.flat_map(fn
@@ -191,6 +201,9 @@ defmodule Text.Extract do
   * Same options as `urls/2` and `emails/2` — `:require_scheme`,
     `:schemes`, `:tld_mode`, `:eai`, `:strict_idn`, `:twitter_quirks`.
 
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
+
   ### Returns
 
   * A list of records each with a `:kind` field (`:url` or `:email`)
@@ -208,6 +221,8 @@ defmodule Text.Extract do
   """
   @spec all(String.t(), keyword()) :: [map()]
   def all(text, options \\ []) when is_binary(text) do
+    options = Options.normalize(options)
+
     text
     |> Scanner.scan(options)
     |> Enum.flat_map(fn
@@ -250,6 +265,9 @@ defmodule Text.Extract do
   * Same options as `all/2` — `:require_scheme`, `:schemes`,
     `:tld_mode`, `:eai`, `:strict_idn`, `:twitter_quirks`.
 
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
+
   ### Returns
 
   * A list whose elements are either `String.t()` (plain text segments)
@@ -275,6 +293,8 @@ defmodule Text.Extract do
   """
   @spec split(String.t(), keyword()) :: [String.t() | map()]
   def split(text, options \\ []) when is_binary(text) do
+    options = Options.normalize(options)
+
     text
     |> Scanner.scan(options)
     |> Enum.map(fn
@@ -350,19 +370,25 @@ defmodule Text.Extract do
 
   * `:url_renderer` — `(entity -> iodata)` callback that fully overrides
     URL rendering. When supplied, `:url_attrs` and `:href_scheme` are
-    ignored for URL output.
+    ignored for URL output. A string result is HTML-escaped; iodata or
+    `{:safe, iodata}` is written as it is. Any other result renders the
+    entity's original text, escaped and without an anchor. A value
+    that is not a one-argument function is ignored.
 
   * `:email_renderer` — `(entity -> iodata)` callback that fully
-    overrides email rendering.
+    overrides email rendering, under the same rules as `:url_renderer`.
+
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
 
   ### Returns
 
   * `Phoenix.HTML.safe()` — i.e. `{:safe, iodata}`. Drop the result
     straight into a Phoenix template (`<%= autolink(text) %>`) and
     Phoenix renders it without re-escaping. For non-Phoenix callers,
-    convert with `Phoenix.HTML.safe_to_string/1`. Attributes that
-    are dropped under the rules of `:url_attrs` are left out of the
-    anchor; they never raise.
+    convert with `Phoenix.HTML.safe_to_string/1`. Invalid options,
+    attributes and renderer results never raise; they are handled as
+    described under Options. A renderer that raises is not rescued.
 
   ### Examples
 
@@ -390,6 +416,7 @@ defmodule Text.Extract do
   """
   @spec autolink(String.t(), keyword()) :: Phoenix.HTML.safe()
   def autolink(text, options \\ []) when is_binary(text) do
+    options = Options.normalize(options)
     href_scheme = href_scheme(Keyword.get(options, :href_scheme))
     url_attrs = Keyword.get(options, :url_attrs, [])
     email_attrs = Keyword.get(options, :email_attrs, [])
@@ -406,14 +433,14 @@ defmodule Text.Extract do
 
         %{kind: :url} = entity ->
           if url_renderer do
-            entity |> url_renderer.() |> ensure_safe()
+            ensure_safe(url_renderer.(entity), entity.url)
           else
             render_url(entity, href_scheme, url_attrs)
           end
 
         %{kind: :email} = entity ->
           if email_renderer do
-            entity |> email_renderer.() |> ensure_safe()
+            ensure_safe(email_renderer.(entity), entity.email)
           else
             render_email(entity, email_attrs)
           end
@@ -560,12 +587,78 @@ defmodule Text.Extract do
   # which we trust) or a `{:safe, iodata}` tuple (already-escaped).
   # Strings get HTML-escaped — same as text segments — to prevent a
   # well-intentioned `fn e -> "[#{e.url}]" end` from injecting markup.
-  defp ensure_safe({:safe, iodata}), do: iodata
+  # Anything else, including a list or `{:safe, _}` that is not valid
+  # iodata, renders the entity's original text, escaped and unlinked.
+  defp ensure_safe({:safe, iodata}, original) do
+    trusted_or_escaped(iodata, original)
+  end
 
-  defp ensure_safe(other) when is_binary(other) do
-    {:safe, escaped} = Phoenix.HTML.html_escape(other)
+  defp ensure_safe(string, _original) when is_binary(string) do
+    escape(string)
+  end
+
+  defp ensure_safe(iodata, original) when is_list(iodata) do
+    trusted_or_escaped(iodata, original)
+  end
+
+  defp ensure_safe(_other, original) do
+    escape(original)
+  end
+
+  defp trusted_or_escaped(iodata, original) do
+    if iodata?(iodata) do
+      iodata
+    else
+      escape(original)
+    end
+  end
+
+  defp escape(string) do
+    {:safe, escaped} = Phoenix.HTML.html_escape(string)
     escaped
   end
 
-  defp ensure_safe(iodata) when is_list(iodata), do: iodata
+  defp iodata?(binary) when is_binary(binary) do
+    true
+  end
+
+  defp iodata?(list) when is_list(list) do
+    iolist?(list)
+  end
+
+  defp iodata?(_other) do
+    false
+  end
+
+  defp iolist?([]) do
+    true
+  end
+
+  defp iolist?([head | tail]) do
+    iolist_element?(head) and iolist?(tail)
+  end
+
+  defp iolist?(tail) when is_binary(tail) do
+    true
+  end
+
+  defp iolist?(_other) do
+    false
+  end
+
+  defp iolist_element?(byte) when is_integer(byte) and byte in 0..255 do
+    true
+  end
+
+  defp iolist_element?(binary) when is_binary(binary) do
+    true
+  end
+
+  defp iolist_element?(list) when is_list(list) do
+    iolist?(list)
+  end
+
+  defp iolist_element?(_other) do
+    false
+  end
 end

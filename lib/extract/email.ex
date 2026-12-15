@@ -14,7 +14,7 @@ defmodule Text.Extract.Email do
   rejection.
   """
 
-  alias Text.Extract.{Link, Tld}
+  alias Text.Extract.{Link, Options, Tld}
 
   @typedoc "Parsed email record."
   @type email_record :: %{
@@ -66,6 +66,9 @@ defmodule Text.Extract.Email do
   * `:strict_idn` — when `true`, IDNA uses STD3 ASCII rules. Default
     `false`.
 
+  Unknown options, and options with an invalid value, are ignored
+  and the default applies. Options may also be given as a map.
+
   ### Returns
 
   * `{:ok, record}` on success.
@@ -91,7 +94,7 @@ defmodule Text.Extract.Email do
     if raw == "" do
       {:error, :empty}
     else
-      do_validate(raw, {start, byte_size(raw)}, options)
+      do_validate(raw, {start, byte_size(raw)}, Options.normalize(options))
     end
   end
 
