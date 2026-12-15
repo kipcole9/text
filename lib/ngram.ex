@@ -19,12 +19,45 @@ defmodule Text.Ngram do
   The n-gram size is a minimum of #{@min_ngram} and
   a maximum of #{@max_ngram} with a default of #{@default_ngram}.
 
+  ### Arguments
+
+  * `string` is a UTF-8 string.
+
+  * `n` is the n-gram size, an integer from #{@min_ngram} to
+    #{@max_ngram}. The default is #{@default_ngram}.
+
+  ### Returns
+
+  * A map of each n-gram, as a list of codepoints, to the number of
+    times it occurs, or
+
+  * `%{}` when `string` is not a valid UTF-8 string or `n` is not an
+    integer from #{@min_ngram} to #{@max_ngram}.
+
+  ### Examples
+
+      iex> Text.Ngram.ngram("abab")
+      %{~c"ab" => 2, ~c"ba" => 1}
+
+      iex> Text.Ngram.ngram("abab", 9)
+      %{}
+
   """
   @spec ngram(String.t(), ngram_range) :: %{list() => integer}
-  def ngram(string, n \\ @default_ngram) when is_binary(string) and n in @min_ngram..@max_ngram do
-    string
-    |> :unicode.characters_to_nfc_binary()
-    |> ngram(n, %{})
+  def ngram(string, n \\ @default_ngram)
+
+  def ngram(string, n) when is_binary(string) and n in @min_ngram..@max_ngram do
+    if String.valid?(string) do
+      string
+      |> :unicode.characters_to_nfc_binary()
+      |> ngram(n, %{})
+    else
+      %{}
+    end
+  end
+
+  def ngram(_string, _n) do
+    %{}
   end
 
   @doc false

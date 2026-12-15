@@ -32,6 +32,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Language.Classifier.Fasttext.Dictionary.decode/1` returns `{:error, {:unknown_entry_type, byte}}` for an entry type other than word or label, as documented, instead of raising.
 
+* `Text.Segment`, `Text.Ngram`, `Text.Word` and `Text.pluralize_noun/2` no longer raise on text that is not a valid UTF-8 string, on invalid options or on a bad n-gram size: they return `[]`, `%{}`, `""` or `0`. `Segment.stream/2` without a valid `:break` returns `[]` instead of raising `KeyError`.
+
 * `Text.Language.normalize/1` and `to_locale_string/1` return `:und` / `"und"` for `nil` and unrecognised input instead of `nil`, `"nil"` or raising, so sentiment results report `:und` for a malformed `:language`.
 
 ## [1.0.0] — 2026-09-20

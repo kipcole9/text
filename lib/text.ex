@@ -49,9 +49,13 @@ defmodule Text do
     to be used. The default and only option is
     `Text.Inflect.En`.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
-  * A `String` representing the pluralized noun.
+  * A `String` representing the pluralized noun, or `""` when `word`
+    is not a valid UTF-8 string.
 
   ### Notes
 
@@ -83,10 +87,16 @@ defmodule Text do
       "platypuses"
 
   """
+  @spec pluralize_noun(String.t(), keyword()) :: String.t()
   def pluralize_noun(word, options \\ []) do
-    inflector = inflector_from(options)
-    mode = Keyword.get(options, :mode, :modern)
-    inflector.pluralize_noun(word, mode)
+    if Text.Options.string?(word) do
+      options = Text.Options.keyword(options)
+      inflector = inflector_from(options)
+      mode = Text.Options.get(options, :mode, :modern, [:modern, :classical])
+      inflector.pluralize_noun(word, mode)
+    else
+      ""
+    end
   end
 
   # Only "en" is supported

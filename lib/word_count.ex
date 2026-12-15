@@ -48,7 +48,7 @@ defmodule Text.Word do
   @type text :: Flow.t() | File.Stream.t() | String.t() | [String.t(), ...]
 
   @typedoc "A list of words and their frequencies in a text"
-  @type frequency_list :: [{String.t(), pos_integer}, ...]
+  @type frequency_list :: [{String.t(), pos_integer}]
 
   @typedoc "A function to split text"
   @type splitter :: function()
@@ -70,6 +70,11 @@ defmodule Text.Word do
 
   * A list of 2-tuples of the form `{word, count}`,
     referred to as a frequency list.
+
+  Text that is not a valid UTF-8 string, list elements that are not,
+  and tokens the splitter returns that are not, are not counted. A
+  `splitter` that is not an arity-1 function is replaced by the
+  default.
 
   ### Notes on the default splitter
 
@@ -125,10 +130,11 @@ defmodule Text.Word do
   end
 
   def word_count(%Flow{} = stream, splitter) do
+    tokenize = tokenizer(splitter)
     table = :ets.new(:word_count, [{:write_concurrency, true}, :public])
 
     stream
-    |> Flow.flat_map(splitter)
+    |> Flow.flat_map(tokenize)
     |> Flow.map(&:ets.update_counter(table, &1, {2, 1}, {&1, 0}))
     |> Flow.run()
 
@@ -136,6 +142,37 @@ defmodule Text.Word do
     :ets.delete(table)
 
     list
+  end
+
+  def word_count(_text, _splitter) do
+    []
+  end
+
+  # Wraps the splitter so that only valid UTF-8 strings reach it and
+  # only valid UTF-8 strings come out of it. A splitter that is not an
+  # arity-1 function is replaced by the default.
+  defp tokenizer(splitter) when is_function(splitter, 1) do
+    fn element ->
+      if Text.Options.string?(element) do
+        element
+        |> splitter.()
+        |> strings()
+      else
+        []
+      end
+    end
+  end
+
+  defp tokenizer(_splitter) do
+    tokenizer(&String.split/1)
+  end
+
+  defp strings(tokens) when is_list(tokens) do
+    Enum.filter(tokens, &Text.Options.string?/1)
+  end
+
+  defp strings(_tokens) do
+    []
   end
 
   @doc """
@@ -148,7 +185,8 @@ defmodule Text.Word do
 
   ### Returns
 
-  * An integer number of words.
+  * An integer number of words. Entries that are not a `{word, count}`
+    pair are not counted, and anything but a list counts as `0`.
 
   ### Notes
 
@@ -168,9 +206,11 @@ defmodule Text.Word do
   ### Examples
 
   """
-  @spec total_word_count(frequency_list) :: pos_integer
-  def total_word_count(frequency_list) when is_list(frequency_list) do
-    Enum.reduce(frequency_list, 0, fn {_word, count}, acc -> acc + count end)
+  @spec total_word_count(frequency_list) :: non_neg_integer
+  def total_word_count(frequency_list) do
+    frequency_list
+    |> entries()
+    |> Enum.reduce(0, fn {_word, count}, acc -> acc + count end)
   end
 
   @doc """
@@ -184,20 +224,32 @@ defmodule Text.Word do
 
   ### Returns
 
-  * A float representing the average word length.
+  * A float representing the average word length. Entries that are not
+    a `{word, count}` pair are not counted, and `0.0` is returned when
+    no word is.
 
   ### Examples
 
   """
   @spec average_word_length(frequency_list) :: float
-  def average_word_length(frequency_list) when is_list(frequency_list) do
+  def average_word_length(frequency_list) do
     {all, count} =
-      Enum.reduce(frequency_list, {0, 0}, fn {word, count}, {all, total_count} ->
+      frequency_list
+      |> entries()
+      |> Enum.reduce({0, 0}, fn {word, count}, {all, total_count} ->
         all = all + String.length(word) * count
         total_count = total_count + count
         {all, total_count}
       end)
 
+    average(all, count)
+  end
+
+  defp average(_all, 0) do
+    0.0
+  end
+
+  defp average(all, count) do
     all / count
   end
 
@@ -213,7 +265,10 @@ defmodule Text.Word do
 
   ### Returns
 
-  * The `frequency_list` sorted in the direction specified.
+  * The `frequency_list` sorted in the direction specified. Entries
+    that are not a `{word, count}` pair are dropped, a `direction`
+    other than `:asc` sorts in descending order, and anything but a
+    list sorts to `[]`.
 
   ### Examples
 
@@ -221,11 +276,41 @@ defmodule Text.Word do
   @spec sort(frequency_list, :asc | :desc) :: frequency_list
   def sort(frequency_list, direction \\ :desc)
 
-  def sort(frequency_list, :desc) do
-    Enum.sort(frequency_list, &(elem(&1, 1) > elem(&2, 1)))
+  def sort(frequency_list, :asc) do
+    frequency_list
+    |> entries()
+    |> Enum.sort_by(&elem(&1, 1))
   end
 
-  def sort(frequency_list, :asc) do
-    Enum.sort_by(frequency_list, &elem(&1, 1))
+  def sort(frequency_list, _desc) do
+    frequency_list
+    |> entries()
+    |> Enum.sort(&(elem(&1, 1) > elem(&2, 1)))
+  end
+
+  # The well-formed `{word, count}` entries of a frequency list.
+  defp entries(frequency_list) when is_list(frequency_list) do
+    keep_entries(frequency_list, [])
+  end
+
+  defp entries(_frequency_list) do
+    []
+  end
+
+  defp keep_entries([{word, count} = entry | rest], acc)
+       when is_binary(word) and is_integer(count) and count >= 0 do
+    if String.valid?(word) do
+      keep_entries(rest, [entry | acc])
+    else
+      keep_entries(rest, acc)
+    end
+  end
+
+  defp keep_entries([_other | rest], acc) do
+    keep_entries(rest, acc)
+  end
+
+  defp keep_entries(_end_of_list, acc) do
+    Enum.reverse(acc)
   end
 end

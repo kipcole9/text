@@ -63,6 +63,8 @@ defmodule Text.Segment do
   @typedoc "A segmentation break type understood by Unicode UAX #29."
   @type break :: :word | :sentence | :line | :grapheme
 
+  @breaks [:word, :sentence, :line, :grapheme]
+
   @doc """
   Splits `text` into word tokens, dropping whitespace and punctuation
   by default.
@@ -81,9 +83,12 @@ defmodule Text.Segment do
     given, locale-specific break rules from CLDR are applied. Defaults
     to the Unicode root locale rules.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
-  * A list of strings.
+  * A list of strings, or `[]` when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -101,8 +106,16 @@ defmodule Text.Segment do
 
   """
   @spec words(String.t(), keyword()) :: [String.t()]
-  def words(text, options \\ []) when is_binary(text) do
-    punctuation = Keyword.get(options, :punctuation, :drop)
+  def words(text, options \\ []) do
+    if Text.Options.string?(text) do
+      split_words(text, Text.Options.keyword(options))
+    else
+      []
+    end
+  end
+
+  defp split_words(text, options) do
+    punctuation = Text.Options.get(options, :punctuation, :drop, [:drop, :keep])
     locale = Keyword.get(options, :locale)
 
     split_options = [break: :word, trim: true] ++ locale_option(locale)
@@ -157,9 +170,12 @@ defmodule Text.Segment do
     `"i.e."` and `"e.g."` from being treated as sentence terminators.
     Has no effect when `:locale` is not set.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
-  * A list of strings.
+  * A list of strings, or `[]` when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -180,10 +196,18 @@ defmodule Text.Segment do
 
   """
   @spec sentences(String.t(), keyword()) :: [String.t()]
-  def sentences(text, options \\ []) when is_binary(text) do
-    trim? = Keyword.get(options, :trim, true)
+  def sentences(text, options \\ []) do
+    if Text.Options.string?(text) do
+      split_sentences(text, Text.Options.keyword(options))
+    else
+      []
+    end
+  end
+
+  defp split_sentences(text, options) do
+    trim? = Text.Options.boolean(options, :trim, true)
     locale = Keyword.get(options, :locale)
-    suppressions? = Keyword.get(options, :suppressions, true)
+    suppressions? = Text.Options.boolean(options, :suppressions, true)
 
     split_options =
       [break: :sentence, trim: true] ++
@@ -213,15 +237,19 @@ defmodule Text.Segment do
   ### Options
 
   * `:break` — required. One of `:word`, `:sentence`, `:line`, or
-    `:grapheme`.
+    `:grapheme`. Without a valid `:break` there are no segments.
 
   * `:trim` — defaults to `true`. Drops whitespace-only tokens.
 
   * `:locale` — a BCP-47 locale string.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
-  * A `Stream`.
+  * A `Stream`, or `[]` when `text` is not a valid UTF-8 string or
+    `:break` is missing or invalid.
 
   ### Examples
 
@@ -230,9 +258,21 @@ defmodule Text.Segment do
 
   """
   @spec stream(String.t(), keyword()) :: Enumerable.t()
-  def stream(text, options) when is_binary(text) do
-    break = Keyword.fetch!(options, :break)
-    trim? = Keyword.get(options, :trim, true)
+  def stream(text, options) do
+    options = Text.Options.keyword(options)
+    break = Text.Options.get(options, :break, nil, @breaks)
+
+    segmentable? = Text.Options.string?(text) and not is_nil(break)
+
+    if segmentable? do
+      stream_segments(text, break, options)
+    else
+      []
+    end
+  end
+
+  defp stream_segments(text, break, options) do
+    trim? = Text.Options.boolean(options, :trim, true)
     locale = Keyword.get(options, :locale)
 
     Unicode.String.stream(

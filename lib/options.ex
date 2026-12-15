@@ -1,0 +1,74 @@
+defmodule Text.Options do
+  @moduledoc false
+
+  # Option and input helpers shared by the public functions of `Text`,
+  # so that no argument can make them raise. An options argument that
+  # is not a keyword list is treated as no options; an option whose
+  # value is invalid takes its default.
+
+  @doc false
+  @spec keyword(term()) :: keyword()
+  def keyword(options) when is_list(options) do
+    keep_pairs(options, [])
+  end
+
+  def keyword(options) when is_map(options) do
+    options
+    |> Map.to_list()
+    |> keep_pairs([])
+  end
+
+  def keyword(_other) do
+    []
+  end
+
+  @doc false
+  @spec get(keyword(), atom(), term(), [term()] | (term() -> boolean())) :: term()
+  def get(options, key, default, valid) do
+    value = Keyword.get(options, key, default)
+
+    if valid?(value, valid) do
+      value
+    else
+      default
+    end
+  end
+
+  @doc false
+  @spec boolean(keyword(), atom(), boolean()) :: boolean()
+  def boolean(options, key, default) do
+    get(options, key, default, &is_boolean/1)
+  end
+
+  @doc false
+  @spec string?(term()) :: boolean()
+  def string?(text) when is_binary(text) do
+    String.valid?(text)
+  end
+
+  def string?(_other) do
+    false
+  end
+
+  defp valid?(value, valid) when is_list(valid) do
+    value in valid
+  end
+
+  defp valid?(value, valid) when is_function(valid, 1) do
+    valid.(value)
+  end
+
+  # Walks the list by hand rather than with `Enum`, so an improper
+  # list ends the walk instead of raising.
+  defp keep_pairs([{key, _value} = option | rest], acc) when is_atom(key) do
+    keep_pairs(rest, [option | acc])
+  end
+
+  defp keep_pairs([_other | rest], acc) do
+    keep_pairs(rest, acc)
+  end
+
+  defp keep_pairs(_end_of_list, acc) do
+    Enum.reverse(acc)
+  end
+end

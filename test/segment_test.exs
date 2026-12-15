@@ -122,12 +122,6 @@ defmodule Text.SegmentTest do
       # on the first per Unicode rules).
       assert length(result) == 2
     end
-
-    test "raises when :break is not given" do
-      assert_raise KeyError, fn ->
-        Segment.stream("hello", []) |> Enum.to_list()
-      end
-    end
   end
 
   describe ":locale option accepts atom, string, and Localize.LanguageTag" do
@@ -162,6 +156,42 @@ defmodule Text.SegmentTest do
                  "He used i.e. and e.g. in his memo. Then he stopped.",
                  locale: tag
                ) == ["He used i.e. and e.g. in his memo.", "Then he stopped."]
+      end
+    end
+  end
+
+  describe "invalid input" do
+    @invalid_text [nil, 1, 1.5, :x, %{}, {:a}, ~c"abc", [], <<0xFF, 0xFE>>, "abc" <> <<0xC3>>]
+    @invalid_options [nil, "x", 1, %{}, {:a}, [1, 2], [foo: :bar]]
+
+    test "text that is not a valid UTF-8 string has no segments" do
+      for text <- @invalid_text do
+        assert Segment.words(text) == []
+        assert Segment.sentences(text) == []
+        assert Segment.stream(text, break: :word) == []
+      end
+    end
+
+    test "options that are not a keyword list are ignored" do
+      for options <- @invalid_options do
+        assert Segment.words("Hello, world!", options) == ["Hello", "world"]
+        assert Segment.sentences("Hi. Go!", options) == ["Hi.", "Go!"]
+      end
+    end
+
+    test "option values that are invalid take their default" do
+      options = [punctuation: :bogus, trim: "x", suppressions: 1, locale: 1]
+
+      assert Segment.words("Hello, world!", options) == ["Hello", "world"]
+      assert Segment.sentences("Hi. Go!", options) == ["Hi.", "Go!"]
+
+      assert Enum.to_list(Segment.stream("Hi there", break: :word, trim: "x")) ==
+               ["Hi", "there"]
+    end
+
+    test "stream/2 without a valid :break has no segments" do
+      for options <- [[], [break: :bogus], [break: nil], nil, "x"] do
+        assert Segment.stream("Hi there", options) == []
       end
     end
   end

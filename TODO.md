@@ -4,6 +4,8 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## Open
 
+* [ ] **Stop writing `:persistent_term` at runtime** — nine modules write it while serving calls (rule 14): the lazy `load_language` caches in `Text.WordFreq`, `Text.Lemma` and `Text.Hyphenation`, `Text.Emoji.add_emoji/1`, `Text.Truecase.add_terms/1`, and the Bumblebee serving caches in `Text.POS`, `Text.NER`, `Text.Sentiment.Backends.Bumblebee` and the KeyBERT backend. Move them to supervised ETS owners (rule 12) or compile-time data.
+
 * [ ] **House-style sweep of `lib`** — rewrite the 531 keyword-form clauses (`def f(x), do: …`) in full block form and break the 54 one-line multi-step pipelines onto separate lines. A separate commit with no change in behaviour.
 
 * [ ] **`unicode_emoji` package** — extract a standalone hex package, like `unicode_string` and `unicode_set`, with the full CLDR emoji annotations: short names, keywords, presentation and component flags, ZWJ sequences and skin-tone modifiers. `Text.Emoji` then drops its hand-curated lookup and handles ZWJ sequences such as `👨‍👩‍👧‍👦` as one emoji rather than four.
@@ -14,7 +16,7 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## In progress
 
-* [ ] **Bad-input audit of the public modules** — every public function returns a value rather than raising on `nil`, invalid UTF-8, wrong types or bad options. Done for `Text.Extract`, `Text.Language` and the fastText dictionary decoder; the other modules are next.
+* [ ] **Bad-input audit of the public modules** — every public function returns a value rather than raising on `nil`, invalid UTF-8, wrong types or bad options. Done for `Text.Extract`, `Text.Language` and the fastText dictionary decoder. The probe of the other modules, the proposed policy and nine batches are in [plans/bad-input-audit.md](plans/bad-input-audit.md).
 
 ## Blocked
 
