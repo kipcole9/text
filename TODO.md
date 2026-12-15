@@ -1,60 +1,59 @@
 # TODO
 
-Roadmap for closing the gap with the Python (NLTK / spaCy / TextBlob / gensim / textstat) and Ruby (treat / pragmatic_segmenter / ruby-spacy) general-purpose NLP toolkits.
+Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / TextBlob / gensim / textstat) and Ruby (treat / pragmatic_segmenter / ruby-spacy) general-purpose NLP toolkits. What shipped in each release is in `CHANGELOG.md`.
 
-## Done — Pure-BEAM additions (2026-04-29)
+## Open
 
-All 11 land in this batch. Each is implemented, doctested, unit-tested, and passes `mix compile --warnings-as-errors`, `mix test`, `mix dialyzer`, and `MIX_ENV=release mix docs`.
+* [ ] **`:strict_idn` takes UTS #39 options, and covers email hosts** — accept a keyword list (`strict_idn: [allowed_confusable_scripts: [:cyrillic]]`) as well as `true`, passed to `Text.Extract.Script.safe_host?/2`, so a host such as `рус.рф` can be allowed on purpose. Apply the same label check to email hosts, which today get only the STD3 rules: `bob@xn--80ak6aa92e.com` is accepted while the same host in a URL is refused.
 
-* **`Text.Syllable`** — vowel-group heuristic English syllable counter with a small exceptions table. Suitable for readability metrics; defer to `Text.Hyphenation` for typographic accuracy.
-* **`Text.Readability`** — Flesch, Flesch-Kincaid, Gunning-Fog, SMOG, ARI, Coleman-Liau, LIX. Plus `statistics/2` and a one-pass `metrics/2`.
-* **`Text.Hyphenation`** — Liang's algorithm with bundled `hyph-en-us` patterns (~5,000 patterns + DEK exception list, permissive Knuth licence). `hyphenate/2`, `points/2`, `count/2`, `load_language/3`.
-* **`Text.WordFreq`** — bundled top-30,000 American English word frequencies (Norvig / Google Web Trillion Corpus). `count`, `frequency`, `zipf`, `rank`, `top`, `vocabulary_size`, `load_language/2`.
-* **`Text.Spell`** — Norvig-style edit-distance spell correction over `Text.WordFreq`. `correct/2`, `candidates/2`, `known?/2`, `edits1/1`. Distance-1 and distance-2 edits.
-* **`Text.Lemma`** — dictionary-driven lemmatization with bundled English data (Měchura `lemmatization-lists`, ~41k pairs, ODL). `lemmatize/2`, `lemmatize_text/2`, `known?/2`, `load_language/2`.
-* **`Text.Truecase`** — sentence-aware case restoration with a curated lexicon of proper nouns, acronyms, and brand names. `truecase/2`, `add_terms/1`.
-* **`Text.Clean`** — HTML/XML strip with entity decoding (named + numeric), whitespace collapse, control-char stripping, Unicode normalization (NFC/NFD/NFKC/NFKD), `ftfy`-style mojibake repair, and a chained `clean/2` pipeline.
-* **`Text.Emoji`** — `Extended_Pictographic`-based detection plus a curated short-name lookup. `extract`, `count`, `contains?`, `strip`, `demojize/2`, `emojize/2`, `add_emoji/1`.
-* **`Text.PII`** — pattern-based detection and redaction for emails, phones, IBANs, credit cards (Luhn-validated), SSNs, IPv4, IPv6, and URLs. `detect/2`, `redact/2`, `types/0`.
-* **`Text.Summarize`** — extractive summarization via TextRank and LexRank with Jaccard-similarity sentence graphs. `summarize/2`, `summarize_sentences/2`, `scores/2`.
+* [ ] **House-style sweep of `lib`** — rewrite the 531 keyword-form clauses (`def f(x), do: …`) in full block form and break the 54 one-line multi-step pipelines onto separate lines. A separate commit with no change in behaviour.
 
-## Done — bundled-data extensions (2026-05-02, in 0.5.0)
+* [ ] **`unicode_emoji` package** — extract a standalone hex package, like `unicode_string` and `unicode_set`, with the full CLDR emoji annotations: short names, keywords, presentation and component flags, ZWJ sequences and skin-tone modifiers. `Text.Emoji` then drops its hand-curated lookup and handles ZWJ sequences such as `👨‍👩‍👧‍👦` as one emoji rather than four.
 
-* **Dale-Chall + Spache** — bundled `priv/readability/dale_chall.txt` (2,949 words) and `priv/readability/spache.txt` (1,063 words) from the MIT-licensed `py-readability-metrics` distribution. `Text.Readability.dale_chall/2` and `spache/2` shipped; `statistics/2` now also returns `:difficult_words` and `:unfamiliar_words`.
+* [ ] **`Text.Summarize` similarity backends** — offer TF-IDF cosine as well as Jaccard, and static-embedding cosine when `Text.Embedding` is loaded.
 
-* **Hyphenation language packs** — bundled `de-1996`, `fr`, `es`, `it`, `nl`, `pt` `.tex` pattern files from hyph-utf8 (each under its upstream MIT/X11/BSD/LPPL license, headers preserved). All compile-time, zero-I/O.
+* [ ] **Lemma data as separate hex packages** — per-language `:text_lemma_<lang>` companion packages, so apps depend only on the languages they need. This is the long-term answer to the package size limit that keeps non-English dictionaries out of `text`.
 
-* **WordFreq language packs** — bundled top-30,000 entries each for `de`, `fr`, `es`, `it`, `nl`, `pt` from Hermit Dave's MIT-licensed FrequencyWords (OpenSubtitles 2018 corpus). Compile-time, zero-I/O.
+## In progress
 
-* **Emoji Sentiment Ranking** — bundled v1.0 (Kralj Novak et al., 2015, CC-BY-SA 3.0) at `priv/emoji_sentiment/`. `Text.Emoji.sentiment/1` and `text_sentiment/1` shipped.
+* [ ] **Bad-input audit of the public modules** — every public function returns a value rather than raising on `nil`, invalid UTF-8, wrong types or bad options. Done for `Text.Extract`, `Text.Language` and the fastText dictionary decoder; the other modules are next.
 
-* **Lemma packs deferred** — non-English `lemmatization-lists` files were evaluated but not bundled; the smallest (French, 4.7 MB raw) by itself would push the package near hex's 8 MB limit. Mitigation: added `mix text.download_lemma_data <lang>` to fetch from upstream into the `Text.Data` cache without requiring the per-app `auto_download_lemma_data` flag, and the `Text.Lemma` moduledoc now enumerates the ~20 upstream-available languages and notes the absence of any Dutch (`nl`) dictionary upstream.
+## Deferred
 
-## Active follow-up
+### Optional ML extensions (Bumblebee)
 
-* **`unicode_emoji` package** — extract a standalone hex package (mirroring `unicode_string`, `unicode_set`) that ships the full CLDR emoji annotations: short names, keywords, presentation/component flags, ZWJ sequence definitions, and skin-tone modifier handling. Once published, `Text.Emoji` drops its hand-curated in-module lookup and sources every name from `unicode_emoji`, gaining full coverage of the emoji repertoire and proper handling of ZWJ sequences (e.g. `👨‍👩‍👧‍👦` as one entity rather than four pictographs).
+These follow the pattern of `Text.Sentiment`, `Text.POS` and `Text.NER`: pure code, with the model behind the optional `:bumblebee` dependency. Deferred until there is demand for each.
 
-* **`Text.Summarize` similarity backends** — option to use TF-IDF cosine instead of Jaccard, and (when `Text.Embedding` is loaded) static-embedding cosine.
+* [ ] **`Text.Embedding.Sentence`** — sentence-transformers checkpoints via Bumblebee, the contextual counterpart to the static fastText `Text.Embedding`.
 
-* **Lemma data as separate hex packages** — long-term answer to the lemma-bundling size problem: per-language `:text_lemma_<lang>` companion packages so apps depend only on the languages they need.
+* [ ] **`Text.Classify.ZeroShot`** — zero-shot classification with BART-MNLI or DeBERTa-MNLI.
 
-## Deferred — Optional ML extensions (Bumblebee feature flag)
+* [ ] **`Text.Translate`** — translation with NLLB-200 or MarianMT.
 
-Mirror the existing pattern from `Text.Sentiment`, `Text.POS`, `Text.NER`: pure code with the heavy lifting behind `:bumblebee`.
+* [ ] **`Text.QA`** — span-extraction question answering with a BERT-style model.
 
-* **`Text.Embedding.Sentence`** — sentence-transformers checkpoints via Bumblebee. Contextual counterpart to the existing static fastText `Text.Embedding`.
-* **`Text.Classify.ZeroShot`** — BART-MNLI / DeBERTa-MNLI zero-shot classification.
-* **`Text.Translate`** — NLLB-200 or MarianMT.
-* **`Text.QA`** — span-extraction QA (BERT-style) via Bumblebee.
-* **`Text.Toxicity`** / **`Text.Emotion`** — fine-tuned classifier wrappers, same shape as `Text.Sentiment`'s neural backend.
-* **`Text.Summarize.abstractive/2`** — abstractive summarization via a Bumblebee seq2seq model (BART, T5, Pegasus).
+* [ ] **`Text.Toxicity` and `Text.Emotion`** — fine-tuned classifier wrappers with the same shape as the neural backend of `Text.Sentiment`.
 
-## Deferred — Heavy / stretch
+* [ ] **`Text.Summarize.abstractive/2`** — abstractive summarisation with a Bumblebee seq2seq model (BART, T5, Pegasus).
 
-Likely to dominate the project; revisit only if there's clear demand.
+### Heavy or stretch
 
-* Dependency parsing (spaCy / Stanza territory).
-* Coreference resolution.
-* Constituency parsing.
-* Topic modelling (LDA / NMF) — largely superseded by embeddings + clustering for most use cases.
-* Text augmentation (`nlpaug`-style).
+Each of these would dominate the project; revisit only if there is clear demand.
+
+* [ ] **Dependency parsing** — spaCy and Stanza territory.
+
+* [ ] **Coreference resolution** — needs a trained model and a span representation `text` does not have yet.
+
+* [ ] **Constituency parsing** — as for dependency parsing.
+
+* [ ] **Topic modelling** — LDA and NMF are largely superseded by embeddings plus clustering for most uses.
+
+* [ ] **Text augmentation** — `nlpaug`-style; low demand.
+
+## Done
+
+* [x] **`mix text.download_lemma_data`** — fetches non-English lemma dictionaries into the `Text.Data` cache, since bundling them would push the package near hex's 8 MB limit. 2026-05-02, v0.5.0.
+
+* [x] **Bundled-data extensions** — Dale-Chall and Spache word lists, hyphenation and word-frequency packs for `de`, `fr`, `es`, `it`, `nl` and `pt`, and the Emoji Sentiment Ranking. 2026-05-02, v0.5.0.
+
+* [x] **Pure-BEAM modules** — `Text.Syllable`, `Readability`, `Hyphenation`, `WordFreq`, `Spell`, `Lemma`, `Truecase`, `Clean`, `Emoji`, `PII` and `Summarize`. 2026-05-01, v0.4.0.
