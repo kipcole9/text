@@ -62,6 +62,9 @@ defmodule Text.Sentiment.Backend do
   2. The application config value at `Application.get_env(:text, :sentiment_backend)`.
   3. The default — `Text.Sentiment.Backends.Lexicon`.
 
+  A `:backend` that is not a loaded module exporting `analyze/2` is
+  ignored, as is an `options` that is not a keyword list.
+
   ### Examples
 
       iex> Text.Sentiment.Backend.resolve([])
@@ -72,13 +75,22 @@ defmodule Text.Sentiment.Backend do
 
   """
   @spec resolve(keyword()) :: module()
-  def resolve(options) when is_list(options) do
-    case Keyword.fetch(options, :backend) do
-      {:ok, mod} when is_atom(mod) ->
-        mod
+  def resolve(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.get(:backend, nil, &backend?/1)
+    |> configured_backend()
+  end
 
-      :error ->
-        Application.get_env(:text, :sentiment_backend, Text.Sentiment.Backends.Lexicon)
-    end
+  defp configured_backend(nil) do
+    Application.get_env(:text, :sentiment_backend, Text.Sentiment.Backends.Lexicon)
+  end
+
+  defp configured_backend(backend) do
+    backend
+  end
+
+  defp backend?(backend) do
+    is_atom(backend) and Code.ensure_loaded?(backend) and function_exported?(backend, :analyze, 2)
   end
 end

@@ -148,6 +148,13 @@ defmodule Text.Sentiment.Lexicon do
 
   * `:matched` — number of tokens that hit the lexicon.
 
+  Text that is not a valid UTF-8 string scores as `""` (a neutral
+  result with no tokens), a `lexicon` that is not a map scores as an
+  empty lexicon, and lexicon entries whose score is not a number are
+  ignored. Unknown options, and options with an invalid value, are
+  ignored and the default applies; tokens the `:tokenizer` returns
+  that are not valid UTF-8 strings are dropped.
+
   ### Examples
 
       iex> lexicon = %{"good" => 3, "bad" => -3, "great" => 4}
@@ -167,43 +174,48 @@ defmodule Text.Sentiment.Lexicon do
 
   """
   @spec score(String.t(), lexicon(), keyword()) :: result()
-  def score(text, lexicon, options \\ []) when is_binary(text) and is_map(lexicon) do
-    tokenizer = Keyword.get(options, :tokenizer, &Segment.words/1)
-    fold_case? = Keyword.get(options, :fold_case, true)
+  def score(text, lexicon, options \\ []) do
+    text = valid_text(text)
+    lexicon = valid_lexicon(lexicon)
+    options = Text.Options.keyword(options)
 
-    negators = options |> Keyword.get(:negators, default_negators()) |> MapSet.new()
-    intensifiers = options |> Keyword.get(:intensifiers, default_intensifiers()) |> MapSet.new()
-    diminishers = options |> Keyword.get(:diminishers, default_diminishers()) |> MapSet.new()
+    tokenizer = Text.Options.get(options, :tokenizer, &Segment.words/1, &is_function(&1, 1))
+    fold_case? = Text.Options.boolean(options, :fold_case, true)
+    elision? = Text.Options.boolean(options, :elision, true)
 
-    window = Keyword.get(options, :negation_window, @default_negation_window)
-    neg_scalar = Keyword.get(options, :negation_scalar, @default_negation_scalar)
-    boost = Keyword.get(options, :intensifier_boost, @default_intensifier_boost)
-    diminish = Keyword.get(options, :diminisher_factor, @default_diminisher_factor)
+    adjustments = %{
+      negators: token_set(options, :negators, default_negators()),
+      intensifiers: token_set(options, :intensifiers, default_intensifiers()),
+      diminishers: token_set(options, :diminishers, default_diminishers()),
+      window: Text.Options.get(options, :negation_window, @default_negation_window, &window?/1),
+      negation_scalar: number(options, :negation_scalar, @default_negation_scalar),
+      boost: number(options, :intensifier_boost, @default_intensifier_boost),
+      diminish: number(options, :diminisher_factor, @default_diminisher_factor)
+    }
 
-    pos_threshold = Keyword.get(options, :positive_threshold, 0.05)
-    neg_threshold = Keyword.get(options, :negative_threshold, -0.05)
-    elision? = Keyword.get(options, :elision, true)
+    pos_threshold = number(options, :positive_threshold, 0.05)
+    neg_threshold = number(options, :negative_threshold, -0.05)
 
     tokens =
       text
       |> tokenizer.()
+      |> Text.Options.strings()
       |> maybe_fold(fold_case?)
+
+    # A tuple, so that the tokens before each scored token are reached
+    # in constant time rather than by walking the list.
+    token_tuple = List.to_tuple(tokens)
 
     {sum, matched} =
       tokens
       |> Enum.with_index()
       |> Enum.reduce({0.0, 0}, fn {token, idx}, {sum, matched} ->
         case lookup(lexicon, token, elision?) do
-          nil ->
-            {sum, matched}
-
           base when is_number(base) ->
-            adjusted =
-              base
-              |> apply_intensifier(tokens, idx, intensifiers, diminishers, boost, diminish)
-              |> apply_negation(tokens, idx, window, negators, neg_scalar)
+            {sum + adjust(base, token_tuple, idx, adjustments), matched + 1}
 
-            {sum + adjusted, matched + 1}
+          _none ->
+            {sum, matched}
         end
       end)
 
@@ -223,6 +235,43 @@ defmodule Text.Sentiment.Lexicon do
       tokens: length(tokens),
       matched: matched
     }
+  end
+
+  defp valid_text(text) do
+    if Text.Options.string?(text) do
+      text
+    else
+      ""
+    end
+  end
+
+  defp valid_lexicon(lexicon) when is_map(lexicon) do
+    lexicon
+  end
+
+  defp valid_lexicon(_lexicon) do
+    %{}
+  end
+
+  defp token_set(options, key, default) do
+    options
+    |> Text.Options.get(key, default, &is_list/1)
+    |> Text.Options.strings()
+    |> MapSet.new()
+  end
+
+  defp number(options, key, default) do
+    Text.Options.get(options, key, default, &is_number/1)
+  end
+
+  defp window?(window) do
+    is_integer(window) and window >= 0
+  end
+
+  defp adjust(base, token_tuple, idx, adjustments) do
+    base
+    |> apply_intensifier(token_tuple, idx, adjustments)
+    |> apply_negation(token_tuple, idx, adjustments)
   end
 
   # ---- internal: lexicon lookup ------------------------------------------
@@ -274,39 +323,40 @@ defmodule Text.Sentiment.Lexicon do
   # Dialyzer can't trace the opacity of MapSets passed through helper
   # function args; the call sites build them via `MapSet.new/1` at the
   # public entry point.
-  @dialyzer {:nowarn_function, apply_intensifier: 7, has_negator_in_window?: 4}
-  defp apply_intensifier(base, tokens, idx, intensifiers, diminishers, boost, diminish) do
-    case prev_token(tokens, idx) do
-      nil ->
-        base
+  @dialyzer {:nowarn_function, apply_intensifier: 4, negator_before?: 4}
+  defp apply_intensifier(base, _token_tuple, 0, _adjustments) do
+    base
+  end
 
-      prev ->
-        cond do
-          MapSet.member?(intensifiers, prev) -> base * boost
-          MapSet.member?(diminishers, prev) -> base * diminish
-          true -> base
-        end
+  defp apply_intensifier(base, token_tuple, idx, adjustments) do
+    previous = elem(token_tuple, idx - 1)
+
+    cond do
+      MapSet.member?(adjustments.intensifiers, previous) -> base * adjustments.boost
+      MapSet.member?(adjustments.diminishers, previous) -> base * adjustments.diminish
+      true -> base
     end
   end
 
-  defp apply_negation(value, tokens, idx, window, negators, scalar) do
-    if has_negator_in_window?(tokens, idx, window, negators) do
-      value * scalar
+  defp apply_negation(value, token_tuple, idx, adjustments) do
+    start = max(idx - adjustments.window, 0)
+
+    if negator_before?(token_tuple, start, idx, adjustments.negators) do
+      value * adjustments.negation_scalar
     else
       value
     end
   end
 
-  defp has_negator_in_window?(tokens, idx, window, negators) do
-    start = max(idx - window, 0)
-
-    tokens
-    |> Enum.slice(start, idx - start)
-    |> Enum.any?(&MapSet.member?(negators, &1))
+  # Whether a negator is among the tokens at `position..(idx - 1)`.
+  defp negator_before?(_token_tuple, position, idx, _negators) when position >= idx do
+    false
   end
 
-  defp prev_token(_tokens, 0), do: nil
-  defp prev_token(tokens, idx), do: Enum.at(tokens, idx - 1)
+  defp negator_before?(token_tuple, position, idx, negators) do
+    MapSet.member?(negators, elem(token_tuple, position)) or
+      negator_before?(token_tuple, position + 1, idx, negators)
+  end
 
   defp maybe_fold(tokens, false), do: tokens
   defp maybe_fold(tokens, true), do: Enum.map(tokens, &String.downcase/1)

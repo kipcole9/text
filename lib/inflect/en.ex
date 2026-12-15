@@ -21,6 +21,14 @@ defmodule Text.Inflect.En do
     @inflections
   end
 
+  defp valid_mode(:classical) do
+    :classical
+  end
+
+  defp valid_mode(_mode) do
+    :modern
+  end
+
   @doc """
   Pluralize an english noun, pronoun,
   verb or adjective.
@@ -35,7 +43,9 @@ defmodule Text.Inflect.En do
 
   ### Returns
 
-  * a `String` representing the pluralized word.
+  * a `String` representing the pluralized word, or
+    `""` when `word` is not a valid UTF-8 string. A `mode` other than `:classical` is treated as
+    `:modern`.
 
   ### Notes
 
@@ -69,6 +79,14 @@ defmodule Text.Inflect.En do
   """
 
   def pluralize(word, mode \\ :modern) do
+    if Text.Options.string?(word) do
+      pluralize_word(word, valid_mode(mode))
+    else
+      ""
+    end
+  end
+
+  defp pluralize_word(word, mode) do
     # Handle known adjectives...
     #         try steps 2 through 4 of Algorithm 3
     # Handle known verbs...
@@ -126,7 +144,9 @@ defmodule Text.Inflect.En do
   ### Returns
 
   * The singular form as a string. Words that don't appear plural
-    (or that have no known singular) are returned unchanged.
+    (or that have no known singular) are returned unchanged, and the
+    result is `""` when `word` is not a valid UTF-8 string. A `mode` other than `:classical` is
+    treated as `:modern`.
 
   ### Examples
 
@@ -150,6 +170,14 @@ defmodule Text.Inflect.En do
 
   """
   def singularize(word, mode \\ :modern) do
+    if Text.Options.string?(word) do
+      singularize_word(word, valid_mode(mode))
+    else
+      ""
+    end
+  end
+
+  defp singularize_word(word, mode) do
     Text.Inflect.En.Singularize.pronoun?(word, mode) ||
       Text.Inflect.En.Singularize.non_inflecting?(word, mode) ||
       Text.Inflect.En.Singularize.irregular_noun?(word, mode) ||
@@ -365,7 +393,8 @@ defmodule Text.Inflect.En do
 
   ### Returns
 
-  * The singular form as a string.
+  * The singular form as a string, or `""` when `word` is not a valid UTF-8 string. A `mode`
+    other than `:classical` is treated as `:modern`.
 
   ### Examples
 
@@ -377,6 +406,14 @@ defmodule Text.Inflect.En do
 
   """
   def singularize_noun(word, mode \\ :modern) do
+    if Text.Options.string?(word) do
+      singularize_noun_word(word, valid_mode(mode))
+    else
+      ""
+    end
+  end
+
+  defp singularize_noun_word(word, mode) do
     singularize_by_irregular_or_classical(word, mode) ||
       singularize_by_suffix(word, mode) ||
       singularize_by_fallback(word, mode)
@@ -427,7 +464,9 @@ defmodule Text.Inflect.En do
 
   ### Returns
 
-  * a `String` representing the pluralized noun
+  * a `String` representing the pluralized noun, or
+    `""` when `word` is not a valid UTF-8 string. A `mode` other than `:classical` is treated as
+    `:modern`.
 
   ### Notes
 
@@ -460,6 +499,14 @@ defmodule Text.Inflect.En do
 
   """
   def pluralize_noun(word, mode \\ :modern) do
+    if Text.Options.string?(word) do
+      pluralize_noun_word(word, valid_mode(mode))
+    else
+      ""
+    end
+  end
+
+  defp pluralize_noun_word(word, mode) do
     pluralize_noun_irregular(word, mode) ||
       pluralize_noun_by_suffix(word, mode) ||
       general?(word, mode) ||
@@ -800,7 +847,8 @@ defmodule Text.Inflect.En do
 
   ### Returns
 
-  * a `String` representing the pluralized verb
+  * a `String` representing the pluralized verb, or
+    `""` when `word` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -812,6 +860,14 @@ defmodule Text.Inflect.En do
 
   """
   def pluralize_verb(word) do
+    if Text.Options.string?(word) do
+      pluralize_verb_word(word)
+    else
+      ""
+    end
+  end
+
+  defp pluralize_verb_word(word) do
     # All other cases are regular 1st or 2nd person verbs, which don't inflect...
     #         otherwise, return the verb uninflected
     non_inflecting_verb?(word) ||
@@ -919,7 +975,7 @@ defmodule Text.Inflect.En do
   ### Returns
 
   * a `String` representing the pluralized
-    adjective
+    adjective, or `""` when `word` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -937,6 +993,14 @@ defmodule Text.Inflect.En do
 
   """
   def pluralize_adjective(word) do
+    if Text.Options.string?(word) do
+      pluralize_adjective_word(word)
+    else
+      ""
+    end
+  end
+
+  defp pluralize_adjective_word(word) do
     # In all other cases no inflection is required...
     #         otherwise, return the adjective uninflected
     indefinite_article?(word) ||

@@ -239,4 +239,65 @@ defmodule Text.SentimentTest do
       end
     end
   end
+
+  describe "invalid input" do
+    test "analyze/2 scores text that is not a valid string as empty text" do
+      for text <- [nil, 1, :good, ~c"good", %{}, <<0xFF, 0xFE>>] do
+        result = Sentiment.analyze(text)
+        assert result.label == :neutral
+        assert result.tokens == 0
+        assert Sentiment.label(text) == :neutral
+      end
+    end
+
+    test "analyze/2 ignores invalid options" do
+      expected = Sentiment.analyze("This is good")
+
+      for options <- [nil, "x", 1, %{}, [1, 2], [backend: :not_a_module], [backend: String]] do
+        assert Sentiment.analyze("This is good", options) == expected
+      end
+
+      assert Sentiment.analyze("This is good", language: %{}, fallback_language: :zz).language ==
+               :en
+
+      assert Sentiment.analyze("This is good", lexicon: [1]).label == :positive
+    end
+
+    test "Lexicon.score/3 tolerates invalid text, lexicons and options" do
+      assert Lexicon.score(nil, %{"good" => 3}).tokens == 0
+      assert Lexicon.score("good", nil).matched == 0
+      assert Lexicon.score("good bad", %{"good" => "x", "bad" => -2}).matched == 1
+
+      expected = Lexicon.score("not good", %{"good" => 3})
+
+      for options <- [
+            [tokenizer: :x],
+            [negators: :x, negation_window: -1],
+            [positive_threshold: "a", fold_case: nil]
+          ] do
+        assert Lexicon.score("not good", %{"good" => 3}, options).label == expected.label
+      end
+
+      assert Lexicon.score("good", %{"good" => 3}, tokenizer: fn _ -> [1, nil, "good"] end).tokens ==
+               1
+    end
+
+    test "Lexicon.score/3 is linear in the number of tokens" do
+      text = String.duplicate("not very good bad ", 25_000)
+
+      {microseconds, result} =
+        :timer.tc(fn -> Lexicon.score(text, %{"good" => 3, "bad" => -3}) end)
+
+      assert result.tokens == 100_000
+      assert microseconds < 5_000_000
+    end
+
+    test "lexicon_for/2 falls back to English and ignores invalid options" do
+      english = Sentiment.lexicon_for(:en)
+
+      assert Sentiment.lexicon_for(:zz) == english
+      assert Sentiment.lexicon_for(nil, overrides: [1], with_emoticons: "yes") == english
+      assert Sentiment.lexicon_for(:en, nil) == english
+    end
+  end
 end

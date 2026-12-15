@@ -182,4 +182,55 @@ defmodule Text.IRTest do
       assert scores == Enum.sort(scores, :desc)
     end
   end
+
+  describe "invalid input" do
+    setup do
+      %{corpus: Corpus.new(["the cat sat", "dogs run fast", "the cat ran"])}
+    end
+
+    test "Corpus.new/2 indexes invalid documents as empty and ignores invalid options" do
+      corpus = Corpus.new(["a b", :x, "b c" | :tail])
+
+      assert corpus.n_docs == 3
+      assert corpus.documents == %{0 => "a b", 1 => "", 2 => "b c"}
+      assert Corpus.new(nil).n_docs == 0
+      assert Corpus.new(["a b"], [1, 2]) == Corpus.new(["a b"])
+      assert Corpus.new(["a b"], tokenizer: :x, fold_case: nil) == Corpus.new(["a b"])
+      assert Corpus.new(["a b"], tokenizer: fn _ -> [1, "a"] end).doc_lengths == %{0 => 1}
+    end
+
+    test "Corpus.tokenize_query/2 is empty for invalid input", %{corpus: corpus} do
+      for bad <- [nil, 1, :cat, <<0xFF>>] do
+        assert Corpus.tokenize_query(corpus, bad) == []
+      end
+
+      assert Corpus.tokenize_query(nil, "cat") == []
+      assert Corpus.tokenize_query(%Corpus{}, "The Cat") == ["the", "cat"]
+    end
+
+    test "scores are zero for an invalid corpus, document, term or query", %{corpus: corpus} do
+      for bad <- [nil, 1, :cat, %{}, <<0xFF>>] do
+        assert IR.tfidf(corpus, 0, bad) == 0.0
+        assert IR.tfidf(bad, 0, "cat") == 0.0
+        assert IR.tfidf(corpus, bad, "cat") == 0.0
+        assert IR.bm25(bad, 0, "cat") == 0.0
+        assert IR.bm25(corpus, bad, "cat") == 0.0
+        assert IR.bm25(corpus, 0, bad) == 0.0
+        assert IR.search(bad, "cat") == []
+        assert IR.search(corpus, bad) == []
+      end
+
+      assert IR.search(%Corpus{}, "cat") == []
+      assert IR.search(corpus, ["cat", 1, nil]) == IR.search(corpus, ["cat"])
+    end
+
+    test "invalid options are ignored", %{corpus: corpus} do
+      assert IR.bm25(corpus, 0, "cat", k1: -5, b: 3) == IR.bm25(corpus, 0, "cat")
+      assert IR.bm25(corpus, 0, "cat", nil) == IR.bm25(corpus, 0, "cat")
+
+      for options <- [nil, "x", [1, 2], [scorer: :nope, k: -1], [k1: "a", b: nil]] do
+        assert IR.search(corpus, "cat", options) == IR.search(corpus, "cat")
+      end
+    end
+  end
 end

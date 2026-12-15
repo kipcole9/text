@@ -125,4 +125,35 @@ defmodule Text.CollocationTest do
       assert Collocation.bigrams(~w[a b c d], min_count: 2) == []
     end
   end
+
+  describe "invalid input" do
+    test "bigrams/2 is empty for input that is neither a string nor a list" do
+      for input <- [nil, 1, :text, %{}, {:a}, <<0xFF, 0xFE>>] do
+        assert Collocation.bigrams(input) == []
+      end
+    end
+
+    test "bigrams/2 drops list elements and tokens that are not strings" do
+      tokens = ~w[a b a b a b]
+      expected = Collocation.bigrams(tokens)
+
+      assert Collocation.bigrams(["a", 1, "b", nil, "a", "b", "a", "b" | :tail]) == expected
+      assert Collocation.bigrams("x", tokenizer: fn _ -> [1 | tokens] end) == expected
+      assert Collocation.bigrams("x", tokenizer: fn _ -> :x end) == []
+    end
+
+    test "bigrams/2 ignores invalid options" do
+      expected = Collocation.bigrams(~w[a b a b a b])
+
+      for options <- [
+            nil,
+            "x",
+            [1, 2],
+            [measure: :nope, min_count: -1, k: :all],
+            [stopwords: :x, fold_case: nil, tokenizer: :x]
+          ] do
+        assert Collocation.bigrams(~w[a b a b a b], options) == expected
+      end
+    end
+  end
 end

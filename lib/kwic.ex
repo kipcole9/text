@@ -72,7 +72,12 @@ defmodule Text.KWIC do
   ### Returns
 
   * A list of `Text.KWIC.Match` structs in document order. Returns
-    `[]` if the term is not found.
+    `[]` if the term is not found, or if `text` or `term` is not a
+    valid UTF-8 string. Tokens the `:tokenizer` returns that are not
+    valid UTF-8 strings are dropped.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Examples
 
@@ -92,22 +97,45 @@ defmodule Text.KWIC do
 
   """
   @spec concordance(String.t(), String.t(), keyword()) :: [Match.t()]
-  def concordance(text, term, options \\ []) when is_binary(text) and is_binary(term) do
-    context = Keyword.get(options, :context, 5)
-    case_sensitive? = Keyword.get(options, :case_sensitive, false)
-    tokenizer = Keyword.get(options, :tokenizer, &Segment.words/1)
+  def concordance(text, term, options \\ []) do
+    if Text.Options.string?(text) and Text.Options.string?(term) do
+      find_matches(text, term, Text.Options.keyword(options))
+    else
+      []
+    end
+  end
 
-    tokens = tokenizer.(text)
+  defp find_matches(text, term, options) do
+    context = Text.Options.get(options, :context, 5, &non_negative_integer?/1)
+    case_sensitive? = Text.Options.boolean(options, :case_sensitive, false)
+    tokenizer = Text.Options.get(options, :tokenizer, &Segment.words/1, &is_function(&1, 1))
 
-    needle = if case_sensitive?, do: term, else: String.downcase(term)
+    tokens =
+      text
+      |> tokenizer.()
+      |> Text.Options.strings()
 
-    haystack_for_match =
-      if case_sensitive?, do: tokens, else: Enum.map(tokens, &String.downcase/1)
+    # A tuple, so that each match's context is reached in constant
+    # time rather than by walking the list.
+    token_tuple = List.to_tuple(tokens)
+    needle = fold(term, case_sensitive?)
 
-    haystack_for_match
+    tokens
     |> Enum.with_index()
-    |> Enum.filter(fn {token, _idx} -> token == needle end)
-    |> Enum.map(fn {_token, idx} -> build_match(tokens, idx, context) end)
+    |> Enum.filter(fn {token, _idx} -> fold(token, case_sensitive?) == needle end)
+    |> Enum.map(fn {_token, idx} -> build_match(token_tuple, idx, context) end)
+  end
+
+  defp fold(token, true) do
+    token
+  end
+
+  defp fold(token, false) do
+    String.downcase(token)
+  end
+
+  defp non_negative_integer?(value) do
+    is_integer(value) and value >= 0
   end
 
   @doc """
@@ -125,9 +153,14 @@ defmodule Text.KWIC do
   * `:width` — when set, pads the left context to this many characters
     so multiple lines align in a fixed-width display.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Returns
 
-  * A string.
+  * A string. `""` when `match` is not a `Text.KWIC.Match`; fields of
+    the match that are not strings (or lists of strings) are treated
+    as empty.
 
   ### Examples
 
@@ -145,32 +178,51 @@ defmodule Text.KWIC do
 
   """
   @spec format(Match.t(), keyword()) :: String.t()
-  def format(%Match{} = match, options \\ []) do
-    separator = Keyword.get(options, :separator, " | ")
-    width = Keyword.get(options, :width)
+  def format(match, options \\ [])
 
-    left = Enum.join(match.left, " ")
-    right = Enum.join(match.right, " ")
+  def format(%Match{} = match, options) do
+    options = Text.Options.keyword(options)
+    separator = Text.Options.get(options, :separator, " | ", &Text.Options.string?/1)
+    width = Text.Options.get(options, :width, nil, &width?/1)
 
-    left = if width, do: String.pad_leading(left, width), else: left
+    left = Enum.join(Text.Options.strings(match.left), " ")
+    right = Enum.join(Text.Options.strings(match.right), " ")
+    term = Text.Options.name(match.term) || ""
 
-    Enum.join([left, match.term, right], separator)
+    left =
+      if is_nil(width) do
+        left
+      else
+        String.pad_leading(left, width)
+      end
+
+    Enum.join([left, term, right], separator)
+  end
+
+  def format(_match, _options) do
+    ""
+  end
+
+  defp width?(width) do
+    is_nil(width) or non_negative_integer?(width)
   end
 
   # ---- internal ---------------------------------------------------------
 
-  defp build_match(tokens, idx, context) do
-    left =
-      tokens
-      |> Enum.slice(max(idx - context, 0), min(idx, context))
-
-    # Use the (start, count) form rather than a range — `context: 0`
-    # would otherwise produce a descending range like `4..3`, which
-    # Elixir 1.19+ rejects with a "negative steps not supported"
-    # warning.
-    right = Enum.slice(tokens, idx + 1, context)
-    term = Enum.at(tokens, idx)
+  defp build_match(token_tuple, idx, context) do
+    left = slice(token_tuple, max(idx - context, 0), idx)
+    right = slice(token_tuple, idx + 1, min(idx + 1 + context, tuple_size(token_tuple)))
+    term = elem(token_tuple, idx)
 
     %Match{position: idx, left: left, term: term, right: right}
+  end
+
+  # The tokens at `first..(stop - 1)`, as a list. The step is explicit
+  # so that an empty slice (`first == stop`) is an empty range rather
+  # than a descending one.
+  defp slice(token_tuple, first, stop) do
+    for index <- first..(stop - 1)//1 do
+      elem(token_tuple, index)
+    end
   end
 end

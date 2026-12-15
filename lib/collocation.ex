@@ -34,6 +34,8 @@ defmodule Text.Collocation do
 
   alias Text.Segment
 
+  @measures [:frequency, :pmi, :log_likelihood]
+
   @typedoc "An association measure used to rank bigrams."
   @type measure :: :frequency | :pmi | :log_likelihood
 
@@ -74,7 +76,12 @@ defmodule Text.Collocation do
   ### Returns
 
   * A list of `{bigram, score}` tuples sorted by score descending,
-    where `bigram` is a two-element list.
+    where `bigram` is a two-element list. `[]` when `input` is neither
+    a valid UTF-8 string nor a list; list elements, and tokens the
+    `:tokenizer` returns, that are not valid UTF-8 strings are dropped.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Examples
 
@@ -94,12 +101,13 @@ defmodule Text.Collocation do
   @dialyzer {:nowarn_function, bigrams: 1, bigrams: 2}
   @spec bigrams(String.t() | [String.t()], keyword()) :: [{bigram(), number()}]
   def bigrams(input, options \\ []) do
-    measure = Keyword.get(options, :measure, :log_likelihood)
-    min_count = Keyword.get(options, :min_count, 3)
-    k = Keyword.get(options, :k, 20)
-    tokenizer = Keyword.get(options, :tokenizer, &Segment.words/1)
-    fold_case? = Keyword.get(options, :fold_case, true)
-    stopwords = Keyword.get(options, :stopwords, []) |> MapSet.new()
+    options = Text.Options.keyword(options)
+    measure = Text.Options.get(options, :measure, :log_likelihood, @measures)
+    min_count = Text.Options.get(options, :min_count, 3, &non_negative_integer?/1)
+    k = Text.Options.get(options, :k, 20, &count?/1)
+    tokenizer = Text.Options.get(options, :tokenizer, &Segment.words/1, &is_function(&1, 1))
+    fold_case? = Text.Options.boolean(options, :fold_case, true)
+    stopwords = stopword_set(Keyword.get(options, :stopwords, []))
 
     tokens =
       input
@@ -121,8 +129,37 @@ defmodule Text.Collocation do
 
   # ---- internal ---------------------------------------------------------
 
-  defp tokenize(input, tokenizer) when is_binary(input), do: tokenizer.(input)
-  defp tokenize(tokens, _tokenizer) when is_list(tokens), do: tokens
+  defp tokenize(tokens, _tokenizer) when is_list(tokens) do
+    Text.Options.strings(tokens)
+  end
+
+  defp tokenize(input, tokenizer) do
+    if Text.Options.string?(input) do
+      input
+      |> tokenizer.()
+      |> Text.Options.strings()
+    else
+      []
+    end
+  end
+
+  defp stopword_set(%MapSet{} = stopwords) do
+    stopwords
+  end
+
+  defp stopword_set(stopwords) do
+    stopwords
+    |> Text.Options.strings()
+    |> MapSet.new()
+  end
+
+  defp non_negative_integer?(value) do
+    is_integer(value) and value >= 0
+  end
+
+  defp count?(value) do
+    value == :infinity or non_negative_integer?(value)
+  end
 
   defp maybe_fold_case(tokens, false), do: tokens
   defp maybe_fold_case(tokens, true), do: Enum.map(tokens, &String.downcase/1)

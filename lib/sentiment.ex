@@ -132,6 +132,10 @@ defmodule Text.Sentiment do
 
   * `:language` — the language tag actually used (after fallback).
 
+  Text that is not a valid UTF-8 string is scored as `""`: a neutral
+  result with no tokens. Unknown options, and options with an invalid
+  value, are ignored and the default applies.
+
   ### Examples
 
       iex> Text.Sentiment.analyze("I really love this product!").label
@@ -145,9 +149,15 @@ defmodule Text.Sentiment do
 
   """
   @spec analyze(String.t(), keyword()) :: result()
-  def analyze(text, options \\ []) when is_binary(text) do
+  def analyze(text, options \\ []) do
+    options = Text.Options.keyword(options)
     backend = Backend.resolve(options)
-    backend.analyze(text, options)
+
+    if Text.Options.string?(text) do
+      backend.analyze(text, options)
+    else
+      backend.analyze("", options)
+    end
   end
 
   @doc """
@@ -163,7 +173,8 @@ defmodule Text.Sentiment do
 
   ### Returns
 
-  * `:positive`, `:negative`, or `:neutral`.
+  * `:positive`, `:negative`, or `:neutral`. `:neutral` when `text`
+    is not a valid UTF-8 string.
 
   ### Examples
 
@@ -175,8 +186,9 @@ defmodule Text.Sentiment do
 
   """
   @spec label(String.t(), keyword()) :: label()
-  def label(text, options \\ []) when is_binary(text) do
-    text |> analyze(options) |> Map.fetch!(:label)
+  def label(text, options \\ []) do
+    result = analyze(text, options)
+    result.label
   end
 
   @doc """
@@ -187,7 +199,8 @@ defmodule Text.Sentiment do
 
   ### Arguments
 
-  * `language` is a bundled tag.
+  * `language` is a bundled tag. Any other language falls back to
+    `:#{@default_language}`.
 
   ### Options
 
@@ -198,6 +211,9 @@ defmodule Text.Sentiment do
   * `:overrides` — an extra `%{token => number}` map merged on top.
     Useful for domain-specific terms (industry jargon, product names,
     brand-charged language).
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Returns
 
@@ -219,15 +235,27 @@ defmodule Text.Sentiment do
   """
   @spec lexicon_for(Text.Language.input(), keyword()) :: %{String.t() => number()}
   def lexicon_for(language, options \\ []) do
-    tag = Text.Language.normalize(language)
-    base = Lexicons.AFINN.lexicon(tag)
+    options = Text.Options.keyword(options)
+    base = Lexicons.AFINN.lexicon(bundled_tag(language))
 
     base =
-      if Keyword.get(options, :with_emoticons, false),
-        do: Map.merge(base, Lexicons.AFINN.lexicon(:emoticon)),
-        else: base
+      if Text.Options.boolean(options, :with_emoticons, false) do
+        Map.merge(base, Lexicons.AFINN.lexicon(:emoticon))
+      else
+        base
+      end
 
-    overrides = Keyword.get(options, :overrides, %{})
+    overrides = Text.Options.get(options, :overrides, %{}, &is_map/1)
     Map.merge(base, overrides)
+  end
+
+  defp bundled_tag(language) do
+    tag = Text.Language.normalize(language)
+
+    if tag in Lexicons.AFINN.available() do
+      tag
+    else
+      @default_language
+    end
   end
 end

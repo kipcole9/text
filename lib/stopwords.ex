@@ -98,11 +98,9 @@ defmodule Text.Stopwords do
 
   ### Returns
 
-  * A `MapSet` of lowercased stopword strings.
-
-  * Raises `ArgumentError` if no list is bundled for the resolved
-    language. Use `available_languages/0` to enumerate the supported
-    set.
+  * A `MapSet` of lowercased stopword strings. The set is empty when
+    no list is bundled for the resolved language; use `available?/1`
+    to tell the two apart.
 
   ### Examples
 
@@ -120,19 +118,13 @@ defmodule Text.Stopwords do
   def for(language) do
     lang = Text.Language.normalize(language)
 
-    case Map.fetch(@stopword_lists, lang) do
-      {:ok, words} ->
-        # `MapSet.new/1` from a ~1k-entry list runs in microseconds,
-        # and rebuilding each call keeps dialyzer's opacity chain
-        # intact (a `:persistent_term`-cached set would lose its
-        # opaque tag through the `term()`-returning fetch).
-        MapSet.new(words)
-
-      :error ->
-        raise ArgumentError,
-              "no bundled stopword list for #{inspect(lang)}. " <>
-                "Use Text.Stopwords.available_languages/0 to enumerate the supported set."
-    end
+    # `MapSet.new/1` from a ~1k-entry list runs in microseconds, and
+    # rebuilding each call keeps dialyzer's opacity chain intact (a
+    # `:persistent_term`-cached set would lose its opaque tag through
+    # the `term()`-returning fetch).
+    @stopword_lists
+    |> Map.get(lang, [])
+    |> MapSet.new()
   end
 
   @doc """
@@ -151,7 +143,8 @@ defmodule Text.Stopwords do
 
   ### Returns
 
-  * `true` if the token is in the list, `false` otherwise.
+  * `true` if the token is in the list, `false` otherwise, including
+    when `token` is not a string.
 
   ### Examples
 
@@ -169,8 +162,8 @@ defmodule Text.Stopwords do
   # `__MODULE__.` qualified-call boundary; the warning is benign.
   @dialyzer {:nowarn_function, contains?: 2, union: 2}
   @spec contains?(language_input(), String.t()) :: boolean()
-  def contains?(language, token) when is_binary(token) do
-    MapSet.member?(__MODULE__.for(language), token)
+  def contains?(language, token) do
+    is_binary(token) and MapSet.member?(__MODULE__.for(language), token)
   end
 
   @doc """
@@ -261,7 +254,9 @@ defmodule Text.Stopwords do
 
   ### Returns
 
-  * A `MapSet` containing the bundled set plus `extra`.
+  * A `MapSet` containing the bundled set plus `extra`. Elements of
+    `extra` that are not valid UTF-8 strings are ignored, as is an
+    `extra` that is not enumerable.
 
   ### Examples
 
@@ -272,10 +267,22 @@ defmodule Text.Stopwords do
   """
   @spec extend(language_input(), Enumerable.t(String.t())) :: MapSet.t(String.t())
   def extend(language, extra) do
-    base = __MODULE__.for(language)
+    language
+    |> __MODULE__.for()
+    |> MapSet.union(MapSet.new(extra_tokens(extra)))
+  end
 
-    Enum.reduce(extra, base, fn token, acc when is_binary(token) ->
-      MapSet.put(acc, token)
-    end)
+  defp extra_tokens(extra) when is_list(extra) do
+    Text.Options.strings(extra)
+  end
+
+  defp extra_tokens(extra) do
+    if is_nil(Enumerable.impl_for(extra)) or is_binary(extra) do
+      []
+    else
+      extra
+      |> Enum.to_list()
+      |> Text.Options.strings()
+    end
   end
 end

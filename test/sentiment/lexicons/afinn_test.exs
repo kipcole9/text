@@ -71,8 +71,17 @@ defmodule Text.Sentiment.Lexicons.AFINNTest do
       end
     end
 
-    test "raises on an unknown tag" do
-      assert_raise ArgumentError, fn -> AFINN.lexicon(:nonexistent_locale) end
+    test "is empty for an unknown tag or a non-tag" do
+      for tag <- [:nonexistent_locale, nil, "en", 1, %{}] do
+        assert AFINN.lexicon(tag) == %{}
+      end
+    end
+
+    test "negators/1 and has_negators?/1 accept any term" do
+      for tag <- [nil, "en", 1, %{}] do
+        assert "not" in AFINN.negators(tag)
+        refute AFINN.has_negators?(tag)
+      end
     end
   end
 

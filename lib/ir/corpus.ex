@@ -66,7 +66,9 @@ defmodule Text.IR.Corpus do
 
   ### Arguments
 
-  * `documents` is a list of `t:String.t/0` documents.
+  * `documents` is a list of `t:String.t/0` documents. An element
+    that is not a valid UTF-8 string is indexed as an empty document,
+    so every document keeps the id of its position in the list.
 
   ### Options
 
@@ -78,7 +80,10 @@ defmodule Text.IR.Corpus do
 
   ### Returns
 
-  * A `t:t/0` struct.
+  * A `t:t/0` struct. The corpus is empty when `documents` is not a
+    list. Unknown options, and options with an invalid value, are
+    ignored and the default applies; tokens the `:tokenizer` returns
+    that are not valid UTF-8 strings are dropped.
 
   ### Examples
 
@@ -95,18 +100,17 @@ defmodule Text.IR.Corpus do
 
   """
   @spec new([String.t()], keyword()) :: t()
-  def new(documents, options \\ []) when is_list(documents) do
-    tokenizer = Keyword.get(options, :tokenizer, &Segment.words/1)
-    fold_case? = Keyword.get(options, :fold_case, true)
+  def new(documents, options \\ []) do
+    options = Text.Options.keyword(options)
+    tokenizer = Text.Options.get(options, :tokenizer, &Segment.words/1, &is_function(&1, 1))
+    fold_case? = Text.Options.boolean(options, :fold_case, true)
 
+    documents = valid_documents(documents)
     indexed = Enum.with_index(documents)
 
     {tfs, lengths, total_terms} =
       Enum.reduce(indexed, {%{}, %{}, 0}, fn {doc, id}, {tfs, lens, total} ->
-        terms =
-          doc
-          |> tokenizer.()
-          |> maybe_fold_case(fold_case?)
+        terms = terms(doc, tokenizer, fold_case?)
 
         tf = count_terms(terms)
         n = length(terms)
@@ -136,6 +140,9 @@ defmodule Text.IR.Corpus do
   Useful when assembling a query vector for `Text.IR.bm25/4` or any
   scoring function that needs the same tokenisation as the corpus.
 
+  Returns `[]` when `corpus` is not a `t:t/0` or `query` is not a
+  valid UTF-8 string.
+
   ### Examples
 
       iex> corpus = Text.IR.Corpus.new(["one two three"])
@@ -145,12 +152,47 @@ defmodule Text.IR.Corpus do
   """
   @spec tokenize_query(t(), String.t()) :: [term_string()]
   def tokenize_query(%__MODULE__{tokenizer: tokenizer, fold_case: fold?}, query) do
-    query
-    |> tokenizer.()
-    |> maybe_fold_case(fold?)
+    if Text.Options.string?(query) do
+      terms(query, valid_tokenizer(tokenizer), fold? != false)
+    else
+      []
+    end
+  end
+
+  def tokenize_query(_corpus, _query) do
+    []
   end
 
   # ---- internal ---------------------------------------------------------
+
+  # Walks the list by hand, so an improper list ends the walk instead
+  # of raising. Anything that is not a valid string becomes "".
+  defp valid_documents([document | rest]) do
+    if Text.Options.string?(document) do
+      [document | valid_documents(rest)]
+    else
+      ["" | valid_documents(rest)]
+    end
+  end
+
+  defp valid_documents(_end_of_list) do
+    []
+  end
+
+  defp terms(text, tokenizer, fold_case?) do
+    text
+    |> tokenizer.()
+    |> Text.Options.strings()
+    |> maybe_fold_case(fold_case?)
+  end
+
+  defp valid_tokenizer(tokenizer) when is_function(tokenizer, 1) do
+    tokenizer
+  end
+
+  defp valid_tokenizer(_tokenizer) do
+    &Segment.words/1
+  end
 
   defp maybe_fold_case(terms, false), do: terms
   defp maybe_fold_case(terms, true), do: Enum.map(terms, &String.downcase/1)

@@ -123,7 +123,7 @@ defmodule Text.Sentiment.Lexicons.AFINN do
   Returns the bundled AFINN lexicon for `tag` as a `%{token =>
   integer}` map.
 
-  Raises `ArgumentError` if `tag` is not in `available/0`.
+  Returns an empty map if `tag` is not in `available/0`.
 
   ### Examples
 
@@ -141,16 +141,8 @@ defmodule Text.Sentiment.Lexicons.AFINN do
 
   """
   @spec lexicon(tag()) :: %{String.t() => integer()}
-  def lexicon(tag) when is_atom(tag) do
-    case Map.fetch(@lexicons, tag) do
-      {:ok, lexicon} ->
-        lexicon
-
-      :error ->
-        raise ArgumentError,
-              "no bundled AFINN lexicon for #{inspect(tag)}. " <>
-                "Available: #{inspect(@available)}."
-    end
+  def lexicon(tag) do
+    Map.get(@lexicons, tag, %{})
   end
 
   @doc """
@@ -177,7 +169,7 @@ defmodule Text.Sentiment.Lexicons.AFINN do
   the word immediately following a negator.
 
   Falls back to a built-in English negator list when the tag has no
-  curated entry.
+  curated entry, or is not a tag.
 
   ### Examples
 
@@ -189,7 +181,7 @@ defmodule Text.Sentiment.Lexicons.AFINN do
 
   """
   @spec negators(atom()) :: [String.t()]
-  def negators(tag) when is_atom(tag) do
+  def negators(tag) do
     Map.get(@negators, tag, @en_default_negators)
   end
 
@@ -206,5 +198,7 @@ defmodule Text.Sentiment.Lexicons.AFINN do
 
   """
   @spec has_negators?(atom()) :: boolean()
-  def has_negators?(tag) when is_atom(tag), do: Map.has_key?(@negators, tag)
+  def has_negators?(tag) do
+    Map.has_key?(@negators, tag)
+  end
 end

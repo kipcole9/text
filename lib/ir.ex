@@ -61,7 +61,8 @@ defmodule Text.IR do
   ### Returns
 
   * A non-negative float. Returns `0.0` when the term doesn't appear
-    in the document.
+    in the document, or when `corpus` is not a `Text.IR.Corpus` or
+    `term` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -78,14 +79,17 @@ defmodule Text.IR do
   """
   @spec tfidf(Corpus.t(), Corpus.doc_id(), Corpus.term_string()) :: float()
   def tfidf(%Corpus{} = corpus, doc_id, term) do
-    folded = fold_term(corpus, term)
-    tf = corpus.term_frequencies |> Map.get(doc_id, %{}) |> Map.get(folded, 0)
-
-    if tf == 0 do
-      0.0
+    if Text.Options.string?(term) do
+      folded = fold_term(corpus, term)
+      tf = corpus.term_frequencies |> Map.get(doc_id, %{}) |> Map.get(folded, 0)
+      term_score(corpus, folded, tf)
     else
-      tf * smooth_idf(corpus, folded)
+      0.0
     end
+  end
+
+  def tfidf(_corpus, _doc_id, _term) do
+    0.0
   end
 
   @doc """
@@ -112,7 +116,12 @@ defmodule Text.IR do
   ### Returns
 
   * A non-negative float. `0.0` if no query term appears in the
-    document.
+    document, or when `corpus` is not a `Text.IR.Corpus`.
+
+  A `query` that is neither a valid UTF-8 string nor a list is an
+  empty query, and list elements that are not valid UTF-8 strings are
+  dropped. A `:k1` that is not a non-negative number, or a `:b`
+  outside `0..1`, is ignored and the default applies.
 
   ### Examples
 
@@ -124,11 +133,22 @@ defmodule Text.IR do
   """
   @spec bm25(Corpus.t(), Corpus.doc_id(), String.t() | [Corpus.term_string()], keyword()) ::
           float()
-  def bm25(%Corpus{} = corpus, doc_id, query, options \\ []) do
-    k1 = Keyword.get(options, :k1, @bm25_k1)
-    b = Keyword.get(options, :b, @bm25_b)
+  def bm25(corpus, doc_id, query, options \\ [])
 
-    query_terms = normalise_query(corpus, query)
+  def bm25(%Corpus{} = corpus, doc_id, query, options) do
+    corpus
+    |> normalise_query(query)
+    |> bm25_terms(corpus, doc_id, Text.Options.keyword(options))
+  end
+
+  def bm25(_corpus, _doc_id, _query, _options) do
+    0.0
+  end
+
+  defp bm25_terms(query_terms, corpus, doc_id, options) do
+    k1 = Text.Options.get(options, :k1, @bm25_k1, &k1?/1)
+    b = Text.Options.get(options, :b, @bm25_b, &b?/1)
+
     doc_tf = Map.get(corpus.term_frequencies, doc_id, %{})
     doc_len = Map.get(corpus.doc_lengths, doc_id, 0)
     length_factor = 1 - b + b * doc_len / max(corpus.avg_doc_length, 1)
@@ -167,7 +187,13 @@ defmodule Text.IR do
   ### Returns
 
   * A list of `{doc_id, score}` pairs in descending score order. Documents
-    with score `0.0` are excluded.
+    with score `0.0` are excluded. `[]` when `corpus` is not a
+    `Text.IR.Corpus`.
+
+  A `query` that is neither a valid UTF-8 string nor a list is an
+  empty query, and list elements that are not valid UTF-8 strings are
+  dropped. Unknown options, and options with an invalid value, are
+  ignored and the default applies.
 
   ### Examples
 
@@ -184,18 +210,25 @@ defmodule Text.IR do
   """
   @spec search(Corpus.t(), String.t() | [Corpus.term_string()], keyword()) ::
           [{Corpus.doc_id(), float()}]
-  def search(%Corpus{} = corpus, query, options \\ []) do
-    scorer = Keyword.get(options, :scorer, :bm25)
-    k = Keyword.get(options, :k, 10)
+  def search(corpus, query, options \\ [])
+
+  def search(%Corpus{} = corpus, query, options) do
+    options = Text.Options.keyword(options)
+    scorer = Text.Options.get(options, :scorer, :bm25, [:bm25, :tfidf])
+    k = Text.Options.get(options, :k, 10, &non_negative_integer?/1)
     query_terms = normalise_query(corpus, query)
 
     score_fn = scorer_function(scorer, corpus, query_terms, options)
 
-    0..(corpus.n_docs - 1)
+    0..(corpus.n_docs - 1)//1
     |> Enum.map(fn doc_id -> {doc_id, score_fn.(doc_id)} end)
     |> Enum.reject(fn {_id, score} -> score == 0.0 end)
     |> Enum.sort_by(fn {_id, score} -> -score end)
     |> Enum.take(k)
+  end
+
+  def search(_corpus, _query, _options) do
+    []
   end
 
   # ---- internal ---------------------------------------------------------
@@ -209,17 +242,44 @@ defmodule Text.IR do
   end
 
   defp scorer_function(:bm25, corpus, query_terms, options) do
-    fn doc_id -> bm25(corpus, doc_id, query_terms, options) end
+    fn doc_id -> bm25_terms(query_terms, corpus, doc_id, options) end
   end
 
-  defp normalise_query(_corpus, terms) when is_list(terms), do: terms
+  defp normalise_query(_corpus, terms) when is_list(terms) do
+    Text.Options.strings(terms)
+  end
 
-  defp normalise_query(corpus, query) when is_binary(query) do
+  defp normalise_query(corpus, query) do
     Corpus.tokenize_query(corpus, query)
   end
 
-  defp fold_term(%Corpus{fold_case: false}, term), do: term
-  defp fold_term(%Corpus{fold_case: true}, term), do: String.downcase(term)
+  defp term_score(_corpus, _term, 0) do
+    0.0
+  end
+
+  defp term_score(corpus, term, tf) do
+    tf * smooth_idf(corpus, term)
+  end
+
+  defp k1?(k1) do
+    is_number(k1) and k1 >= 0
+  end
+
+  defp b?(b) do
+    is_number(b) and b >= 0 and b <= 1
+  end
+
+  defp non_negative_integer?(value) do
+    is_integer(value) and value >= 0
+  end
+
+  defp fold_term(%Corpus{fold_case: false}, term) do
+    term
+  end
+
+  defp fold_term(_corpus, term) do
+    String.downcase(term)
+  end
 
   # Smooth IDF, non-negative variant: log((N + 1) / (df + 1)) + 1.
   defp smooth_idf(%Corpus{} = corpus, term) do

@@ -19,9 +19,10 @@ defmodule Text.StopwordsTest do
       assert Stopwords.for("en-US") == Stopwords.for(:en)
     end
 
-    test "raises ArgumentError for an unknown language" do
-      assert_raise ArgumentError, ~r/no bundled stopword list for :zz/, fn ->
-        Stopwords.for(:zz)
+    test "is empty for an unknown language or a non-language" do
+      for language <- [:zz, "zz", nil, 1, %{}, <<0xFF>>] do
+        assert Stopwords.for(language) == MapSet.new()
+        refute Stopwords.available?(language)
       end
     end
 
@@ -131,6 +132,31 @@ defmodule Text.StopwordsTest do
       _ = Stopwords.extend(:en, ["acme"])
       assert Stopwords.for(:en) == original
       refute MapSet.member?(Stopwords.for(:en), "acme")
+    end
+  end
+
+  describe "invalid input" do
+    test "contains?/2 is false for a token that is not a string" do
+      for token <- [nil, 1, :the, ~c"the", %{}] do
+        refute Stopwords.contains?(:en, token)
+      end
+    end
+
+    test "union/2 with an unknown language is the other set" do
+      assert Stopwords.union(:zz, :en) == Stopwords.for(:en)
+      assert Stopwords.union(nil, nil) == MapSet.new()
+    end
+
+    test "extend/2 keeps only the valid strings of an enumerable" do
+      extended = Stopwords.extend(:en, ["acme", 1, nil, <<0xFF>> | :improper])
+
+      assert MapSet.member?(extended, "acme")
+      assert MapSet.size(extended) == MapSet.size(Stopwords.for(:en)) + 1
+      assert Stopwords.extend(:en, MapSet.new(["acme"])) == Stopwords.extend(:en, ["acme"])
+
+      for extra <- [nil, 1, "acme", %{}, {:a}] do
+        assert Stopwords.extend(:en, extra) == Stopwords.for(:en)
+      end
     end
   end
 end

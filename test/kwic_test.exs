@@ -108,4 +108,46 @@ defmodule Text.KWICTest do
       assert KWIC.format(match) == " | fox | "
     end
   end
+
+  describe "invalid input" do
+    test "concordance/3 is empty when the text or term is not a string" do
+      for bad <- [nil, 1, :cat, ~c"cat", %{}, <<0xFF, 0xFE>>] do
+        assert KWIC.concordance(bad, "cat") == []
+        assert KWIC.concordance("the cat sat", bad) == []
+      end
+    end
+
+    test "concordance/3 ignores invalid options and non-string tokens" do
+      expected = KWIC.concordance("the cat sat", "cat")
+
+      for options <- [nil, "x", [1, 2], [context: -1, case_sensitive: nil, tokenizer: :x]] do
+        assert KWIC.concordance("the cat sat", "cat", options) == expected
+      end
+
+      tokenizer = fn _ -> ["the", 1, "cat", nil, "sat"] end
+      assert KWIC.concordance("x", "cat", tokenizer: tokenizer) == expected
+    end
+
+    test "concordance/3 is linear in the number of matches" do
+      text = String.duplicate("the cat sat on the mat ", 20_000)
+      {microseconds, matches} = :timer.tc(fn -> KWIC.concordance(text, "the") end)
+
+      assert length(matches) == 40_000
+      assert microseconds < 5_000_000
+    end
+
+    test "format/2 is empty for a non-match and ignores invalid options" do
+      [match] = KWIC.concordance("the cat sat", "cat")
+
+      for bad <- [nil, 1, "match", %{}] do
+        assert KWIC.format(bad) == ""
+      end
+
+      for options <- [nil, [separator: 1, width: -1], [width: "x"]] do
+        assert KWIC.format(match, options) == KWIC.format(match)
+      end
+
+      assert KWIC.format(%Match{position: 0, left: nil, term: 1, right: [1, "a"]}) == " |  | a"
+    end
+  end
 end

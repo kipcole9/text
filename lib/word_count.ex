@@ -156,7 +156,7 @@ defmodule Text.Word do
       if Text.Options.string?(element) do
         element
         |> splitter.()
-        |> strings()
+        |> Text.Options.strings()
       else
         []
       end
@@ -165,14 +165,6 @@ defmodule Text.Word do
 
   defp tokenizer(_splitter) do
     tokenizer(&String.split/1)
-  end
-
-  defp strings(tokens) when is_list(tokens) do
-    Enum.filter(tokens, &Text.Options.string?/1)
-  end
-
-  defp strings(_tokens) do
-    []
   end
 
   @doc """

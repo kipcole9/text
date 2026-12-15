@@ -87,6 +87,18 @@ defmodule Text.Options do
     end
   end
 
+  # The valid UTF-8 strings in a list, in order; `[]` for anything
+  # that is not a list. An improper list ends the walk.
+  @doc false
+  @spec strings(term()) :: [String.t()]
+  def strings(list) when is_list(list) do
+    keep_strings(list, [])
+  end
+
+  def strings(_other) do
+    []
+  end
+
   @doc false
   @spec string?(term()) :: boolean()
   def string?(text) when is_binary(text) do
@@ -116,6 +128,18 @@ defmodule Text.Options do
   end
 
   defp keep_pairs(_end_of_list, acc) do
+    Enum.reverse(acc)
+  end
+
+  defp keep_strings([string | rest], acc) do
+    if string?(string) do
+      keep_strings(rest, [string | acc])
+    else
+      keep_strings(rest, acc)
+    end
+  end
+
+  defp keep_strings(_end_of_list, acc) do
     Enum.reverse(acc)
   end
 

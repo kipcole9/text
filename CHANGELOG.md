@@ -38,6 +38,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Spell`, `Text.WordFreq`, `Text.Lemma` and `Text.Hyphenation` return their empty values for invalid input, and a language with no data is an empty table instead of raising `ArgumentError`. Their `load_language` functions return `{:error, exception}` rather than raising.
 
+* `Text.Sentiment`, `Text.Stopwords`, `Text.Collocation`, `Text.KWIC`, `Text.IR` and `Text.Inflect.En` return their empty values for invalid input and ignore invalid options; an unknown language falls back to English (Sentiment) or an empty set (Stopwords) instead of raising.
+
+* `Text.Sentiment.Lexicon.score/3` and `Text.KWIC.concordance/3` take linear time: scoring 32,000 tokens drops from 850 ms to 80 ms.
+
 * `Text.Spell` (above 20 graphemes) and `Text.Hyphenation` (above 128 codepoints) leave over-long words unchanged instead of running for seconds, and `Text.Spell` resolves its frequency table once per call, which makes correction 2–6 times faster.
 
 * `Text.Distance` returns `nil` for an argument that is not a valid UTF-8 string, and `hamming/2` returns `nil` for strings of unequal length instead of raising `ArgumentError`. Their specs now include `nil`.

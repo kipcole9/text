@@ -22,8 +22,8 @@ defmodule Text.Sentiment.Backends.Lexicon do
   @default_language :en
 
   @impl true
-  def analyze(text, options \\ []) when is_binary(text) do
-    {language, lexicon, scoring_opts} = resolve_lexicon(options)
+  def analyze(text, options \\ []) do
+    {language, lexicon, scoring_opts} = resolve_lexicon(Text.Options.keyword(options))
 
     text
     |> Lexicon.score(lexicon, scoring_opts)
@@ -51,7 +51,7 @@ defmodule Text.Sentiment.Backends.Lexicon do
   defp resolve_lexicon(options) do
     {scoring_opts, control_opts} = Keyword.split(options, @scoring_keys)
 
-    case Keyword.get(control_opts, :lexicon) do
+    case Text.Options.get(control_opts, :lexicon, nil, &is_map/1) do
       nil ->
         language =
           control_opts
@@ -62,6 +62,7 @@ defmodule Text.Sentiment.Backends.Lexicon do
           control_opts
           |> Keyword.get(:fallback_language, @default_language)
           |> normalize_or_default(@default_language)
+          |> available_or_default()
 
         {used, lexicon} = bundled_or_fallback(language, fallback)
         {used, lexicon, with_default_negators(scoring_opts, used)}
@@ -90,6 +91,14 @@ defmodule Text.Sentiment.Backends.Lexicon do
 
   defp normalize_or_default(input, _default) do
     LanguageTag.normalize(input)
+  end
+
+  defp available_or_default(language) do
+    if language in Lexicons.AFINN.available() do
+      language
+    else
+      @default_language
+    end
   end
 
   defp bundled_or_fallback(language, fallback) do
