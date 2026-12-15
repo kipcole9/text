@@ -74,9 +74,10 @@ defmodule Text.Extract.Url do
 
   * `:strict_idn` — when `true`, applies two extra defences against
     homograph attacks: STD3 ASCII rules in the IDNA call (rejects `_`
-    in labels), and the UTR #39 §5.1 single-script restriction
-    (rejects mixed-script hosts like `аpple.com` where the `а` is
-    Cyrillic). Default `false` (matches Twitter behaviour).
+    in labels), and the UTS #39 checks of `Text.Extract.Script.safe_host?/2`
+    on each label (rejects hosts like `аpple.com`, where the `а` is
+    Cyrillic, and `xn--80ak6aa92e.com`, Cyrillic letters that look
+    like `apple`). Default `false` (matches Twitter behaviour).
 
   * `:twitter_quirks` — when `true`, applies the Twitter-text-specific
     rules in `Text.Extract.Twitter` (t.co slug max 40 chars, English
@@ -133,7 +134,11 @@ defmodule Text.Extract.Url do
   defp check_script(_host, false), do: :ok
 
   defp check_script(host, true) do
-    if Script.single_script?(host), do: :ok, else: {:error, :mixed_script}
+    if Script.safe_host?(strip_root_label(host)) do
+      :ok
+    else
+      {:error, :mixed_script}
+    end
   end
 
   defp maybe_twitter_quirks(record, _raw, false), do: {:ok, record}

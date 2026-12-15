@@ -58,6 +58,22 @@ defmodule Text.ExtractTest do
       assert [] = Extract.urls(input, strict_idn: true)
     end
 
+    test ":strict_idn rejects a whole-script spoof written in Unicode or as Punycode" do
+      for host <- ["аррӏе.com", "xn--80ak6aa92e.com"] do
+        input = "Click http://" <> host <> "/login please"
+
+        assert [_] = Extract.urls(input), host
+        assert [] = Extract.urls(input, strict_idn: true), host
+      end
+    end
+
+    test ":strict_idn judges each label, so native-script names under any TLD are kept" do
+      for host <- ["ελλάδα.gr", "東京tokyo.jp", "москва.com", "bücher.рф", "例え.jp"] do
+        assert [%{host: ^host}] = Extract.urls("See http://" <> host <> " now", strict_idn: true),
+               host
+      end
+    end
+
     test "spans use byte offsets" do
       [r] = Extract.urls("hi http://x.com bye")
       assert r.span == {3, 12}

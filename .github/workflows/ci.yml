@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly, so a new release of a dependency that breaks Text fails the
+  # dependencies job below between pushes.
+  schedule:
+    - cron: "0 6 * * 1"
 
 env:
   MIX_ENV: test
@@ -25,39 +29,40 @@ jobs:
       matrix:
         include:
           # Full matrix with all optional deps installed (`:exla`,
-          # `:bumblebee`, `:localize`). The Nx version range
-          # (`~> 0.9 or ~> 0.10`) and Bumblebee's compatibility
-          # constraints set the floor at Elixir 1.17 / OTP 26.
+          # `:bumblebee`, `:localize`). The floor is Elixir 1.17 / OTP 26.
+          # Every row pins the latest patch of its Elixir minor and its
+          # OTP major, verified against the release tags. Bump every row
+          # that uses a version in the same change, never one at a time.
 
           # Elixir 1.17 — supports OTP 26-27
-          - elixir: "1.17-otp-26"
-            otp: "26"
-          - elixir: "1.17-otp-27"
-            otp: "27"
+          - elixir: "1.17.3-otp-26"
+            otp: "26.2.5.21"
+          - elixir: "1.17.3-otp-27"
+            otp: "27.3.4.21"
 
           # Elixir 1.18 — supports OTP 26-27
-          - elixir: "1.18-otp-26"
-            otp: "26"
-          - elixir: "1.18-otp-27"
-            otp: "27"
+          - elixir: "1.18.6-otp-26"
+            otp: "26.2.5.21"
+          - elixir: "1.18.6-otp-27"
+            otp: "27.3.4.21"
 
           # Elixir 1.19 — supports OTP 26-28
-          - elixir: "1.19-otp-26"
-            otp: "26"
-          - elixir: "1.19-otp-27"
-            otp: "27"
-          - elixir: "1.19-otp-28"
-            otp: "28"
+          - elixir: "1.19.7-otp-26"
+            otp: "26.2.5.21"
+          - elixir: "1.19.7-otp-27"
+            otp: "27.3.4.21"
+          - elixir: "1.19.7-otp-28"
+            otp: "28.5.0.10"
 
-          # Elixir 1.20 — supports OTP 27-29. The 1.20.4/29 entry doubles
+          # Elixir 1.20 — supports OTP 27-29. The OTP 29 entry doubles
           # as the lint job (format check + dialyzer) and matches the
           # canonical local development combination.
-          - elixir: "1.20.4-otp-27"
-            otp: "27"
-          - elixir: "1.20.4-otp-28"
-            otp: "28"
-          - elixir: "1.20.4-otp-29"
-            otp: "29"
+          - elixir: "1.20.5-otp-27"
+            otp: "27.3.4.21"
+          - elixir: "1.20.5-otp-28"
+            otp: "28.5.0.10"
+          - elixir: "1.20.5-otp-29"
+            otp: "29.2"
             lint: true
 
           # Single "no optional deps" entry on the latest combo.
@@ -65,13 +70,13 @@ jobs:
           # `Code.ensure_loaded?(Localize.LanguageTag)` fallbacks
           # compile and behave correctly when the optional packages
           # aren't present in the host application.
-          - elixir: "1.20.4-otp-29"
-            otp: "29"
+          - elixir: "1.20.5-otp-29"
+            otp: "29.2"
             no_optional_deps: true
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Elixir
         uses: erlef/setup-beam@v1
@@ -87,7 +92,7 @@ jobs:
         run: rm -f mix.lock
 
       - name: Restore dependency cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             deps
@@ -120,7 +125,7 @@ jobs:
 
       - name: Restore PLT cache
         if: matrix.lint
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: _build/dev/dialyxir_*
           key: plt-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}
@@ -142,3 +147,32 @@ jobs:
       - name: Run credo
         if: matrix.lint
         run: mix credo --strict
+
+  # Runs the suite against the newest version of every dependency the
+  # requirements in mix.exs allow, rather than the committed lock, so a
+  # dependency release that breaks the library fails CI (weekly via the
+  # schedule above, as well as on every push).
+  dependencies:
+    name: "Dependencies: latest"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20.5-otp-29"
+          otp-version: "29.2"
+
+      - name: Resolve dependencies afresh
+        run: |
+          mix deps.unlock --all
+          mix deps.get
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      - name: Run tests
+        run: mix test

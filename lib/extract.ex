@@ -87,7 +87,9 @@ defmodule Text.Extract do
   * `:tld_mode` — `:iana` (default) or `:any`. See `Text.Extract.Tld`.
 
   * `:strict_idn` — when `true`, IDNA uses STD3 ASCII rules (rejects
-    `_` in labels). Default `false`.
+    `_` in labels), and a host is kept only when every label passes the
+    UTS #39 checks of `Text.Extract.Script.safe_host?/2`. Default
+    `false`.
 
   ### Returns
 

@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] — Unreleased
+
+### Added
+
+* `Text.Extract.Script.safe_host?/2` — whether every label of a host passes the UTS #39 checks of `Unicode.IDNA.Security`, as browsers decide whether to show it in Unicode.
+
+### Changed
+
+* `:strict_idn` now checks each host label with `safe_host?/2` instead of the whole host with `single_script?/1`, so `ελλάδα.gr` is accepted and a spoof written as `xn--80ak6aa92e.com` is refused. Requires `unicode_idna ~> 0.3`.
+
+* Jason is no longer a dependency: `mix text.gen_afinn_lexicons` decodes with Erlang's `:json`. Bumblebee and Credo still bring it in transitively.
+
+* The lock moves to `decimal` 3.2.1, `phoenix_html` 4.4.0 and `yaml_elixir` 2.13.1, clearing three `mix hex.audit` advisories, and to the latest of every other dependency. Text calls none of the affected functions.
+
 ## [1.0.0] — 2026-09-20
 
 First stable release. No functional change from the unreleased 0.7 series; the version bump signals API stability across the surface documented in the README and guides.

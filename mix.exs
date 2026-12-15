@@ -18,7 +18,7 @@ defmodule Text.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       dialyzer: [
         ignore_warnings: ".dialyzer_ignore_warnings",
-        plt_add_apps: ~w(inets jason mix)a
+        plt_add_apps: ~w(inets mix)a
       ]
     ]
   end
@@ -103,14 +103,13 @@ defmodule Text.MixProject do
       {:flow, "~> 0.14 or ~> 1.0"},
       {:nx, "~> 0.9 or ~> 1.0"},
       {:unicode, "~> 2.2"},
-      {:unicode_idna, "~> 0.1"},
+      {:unicode_idna, "~> 0.3"},
       {:unicode_transform, "~> 1.0"},
       {:unicode_string, "~> 2.1"},
       {:phoenix_html, "~> 4.0"},
       {:ex_doc, "~> 0.21 or ~> 0.30", only: [:dev, :release], optional: true},
       {:benchee, "~> 1.0", only: :dev, runtime: false},
       {:yaml_elixir, "~> 2.9", only: [:test], runtime: false},
-      {:jason, "~> 1.2"},
       {:dialyxir, "~> 1.0", only: [:dev], runtime: false, optional: true},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ] ++ maybe_json_polyfill()

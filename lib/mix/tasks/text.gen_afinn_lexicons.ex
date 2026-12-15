@@ -81,7 +81,7 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
   defp json_to_tsv(json_path) do
     json_path
     |> File.read!()
-    |> Jason.decode!()
+    |> decode_json!()
     |> Enum.sort()
     |> Enum.map_join("\n", fn {word, score} -> "#{word}\t#{score}" end)
     |> case do
@@ -170,7 +170,7 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
       rows =
         @negators_json
         |> File.read!()
-        |> Jason.decode!()
+        |> decode_json!()
         |> Enum.sort()
         |> Enum.flat_map(fn {lang, phrases} ->
           phrases
@@ -185,6 +185,19 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
 
       File.write!(out, rows)
       Mix.shell().info("  wrote #{out}")
+    end
+  end
+
+  # Erlang's `:json` (OTP 27+, or `json_polyfill` on OTP 26) rather
+  # than Elixir's `JSON`, because the library's floor is Elixir 1.17.
+  # `null` decodes to `nil`, and trailing content is an error.
+  defp decode_json!(binary) do
+    case :json.decode(binary, :ok, %{null: nil}) do
+      {data, :ok, ""} ->
+        data
+
+      {_data, :ok, rest} ->
+        Mix.raise("Unexpected content after the JSON document: #{inspect(rest, limit: 20)}")
     end
   end
 end

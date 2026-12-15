@@ -28,3 +28,6 @@ corpus/analysis/~$Accuracy Analysis.xlsx
 /plans
 /tmp
 .claude/
+
+# Claude Code session context (local only)
+CLAUDE.local.md
