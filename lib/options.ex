@@ -55,6 +55,24 @@ defmodule Text.Options do
   end
 
   @doc false
+  @spec name(term()) :: String.t() | nil
+  def name(nil) do
+    nil
+  end
+
+  def name(atom) when is_atom(atom) do
+    Atom.to_string(atom)
+  end
+
+  def name(term) do
+    if string?(term) do
+      term
+    else
+      nil
+    end
+  end
+
+  @doc false
   @spec string?(term()) :: boolean()
   def string?(text) when is_binary(text) do
     String.valid?(text)

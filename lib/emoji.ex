@@ -258,7 +258,8 @@ defmodule Text.Emoji do
 
   * A list of single-emoji strings. Emoji ZWJ sequences (e.g.
     family emoji) currently appear as their constituent pictographs
-    rather than as a single grouped sequence.
+    rather than as a single grouped sequence. `[]` is returned when
+    `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -288,9 +289,14 @@ defmodule Text.Emoji do
   @extended_pictographic_regex Regex.compile!(@extended_pictographic_class, "u")
 
   @spec extract(String.t()) :: [String.t()]
-  def extract(text) when is_binary(text) do
-    Regex.scan(@extended_pictographic_regex, text)
-    |> Enum.map(&hd/1)
+  def extract(text) do
+    if Text.Options.string?(text) do
+      @extended_pictographic_regex
+      |> Regex.scan(text)
+      |> Enum.map(&hd/1)
+    else
+      []
+    end
   end
 
   @doc """
@@ -302,7 +308,8 @@ defmodule Text.Emoji do
 
   ### Returns
 
-  * A non-negative integer count of the emoji found in `text`.
+  * A non-negative integer count of the emoji found in `text`, or `0`
+    when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -311,7 +318,11 @@ defmodule Text.Emoji do
 
   """
   @spec count(String.t()) :: non_neg_integer()
-  def count(text) when is_binary(text), do: length(extract(text))
+  def count(text) do
+    text
+    |> extract()
+    |> length()
+  end
 
   @doc """
   Returns true when the text contains at least one emoji.
@@ -322,7 +333,8 @@ defmodule Text.Emoji do
 
   ### Returns
 
-  * `true` when `text` contains at least one emoji, otherwise `false`.
+  * `true` when `text` contains at least one emoji, otherwise `false`,
+    including when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -334,8 +346,8 @@ defmodule Text.Emoji do
 
   """
   @spec contains?(String.t()) :: boolean()
-  def contains?(text) when is_binary(text) do
-    Regex.match?(@extended_pictographic_regex, text)
+  def contains?(text) do
+    Text.Options.string?(text) and Regex.match?(@extended_pictographic_regex, text)
   end
 
   @doc """
@@ -349,7 +361,8 @@ defmodule Text.Emoji do
 
   * The input string with every emoji removed. Surrounding
     whitespace is preserved, so removing an emoji can leave a
-    double space where it stood.
+    double space where it stood. `""` is returned when `text` is not
+    a valid UTF-8 string.
 
   ### Examples
 
@@ -358,8 +371,12 @@ defmodule Text.Emoji do
 
   """
   @spec strip(String.t()) :: String.t()
-  def strip(text) when is_binary(text) do
-    Regex.replace(@extended_pictographic_regex, text, "")
+  def strip(text) do
+    if Text.Options.string?(text) do
+      Regex.replace(@extended_pictographic_regex, text, "")
+    else
+      ""
+    end
   end
 
   @doc """
@@ -376,9 +393,13 @@ defmodule Text.Emoji do
   * `:delimiter` is the delimiter character used around the short
     name. Default `":"` produces `:smile:`.
 
+  Unknown options, and options with an invalid value (including an
+  empty `:delimiter`), are ignored and the default applies.
+
   ### Returns
 
-  * The text with known emoji replaced by their short names.
+  * The text with known emoji replaced by their short names, or `""`
+    when `text` is not a valid UTF-8 string.
 
   ### Examples
 
@@ -390,8 +411,15 @@ defmodule Text.Emoji do
 
   """
   @spec demojize(String.t(), keyword()) :: String.t()
-  def demojize(text, options \\ []) when is_binary(text) do
-    delimiter = Keyword.get(options, :delimiter, ":")
+  def demojize(text, options \\ []) do
+    if Text.Options.string?(text) do
+      demojize_valid(text, delimiter(options))
+    else
+      ""
+    end
+  end
+
+  defp demojize_valid(text, delimiter) do
     lookup = short_names()
 
     Regex.replace(@extended_pictographic_regex, text, fn match ->
@@ -416,9 +444,13 @@ defmodule Text.Emoji do
   * `:delimiter` is the delimiter character around the short name.
     Default `":"`.
 
+  Unknown options, and options with an invalid value (including an
+  empty `:delimiter`), are ignored and the default applies.
+
   ### Returns
 
-  * The text with short names replaced by emoji.
+  * The text with short names replaced by emoji, or `""` when `text`
+    is not a valid UTF-8 string.
 
   ### Examples
 
@@ -427,8 +459,15 @@ defmodule Text.Emoji do
 
   """
   @spec emojize(String.t(), keyword()) :: String.t()
-  def emojize(text, options \\ []) when is_binary(text) do
-    delimiter = Keyword.get(options, :delimiter, ":")
+  def emojize(text, options \\ []) do
+    if Text.Options.string?(text) do
+      emojize_valid(text, delimiter(options))
+    else
+      ""
+    end
+  end
+
+  defp emojize_valid(text, delimiter) do
     delim_pattern = Regex.escape(delimiter)
     pattern = Regex.compile!(delim_pattern <> "([a-z0-9_]+)" <> delim_pattern)
     reverse = reverse_lookup()
@@ -458,7 +497,7 @@ defmodule Text.Emoji do
   * A map with keys `:emoji`, `:occurrences`, `:negative`,
     `:neutral`, `:positive`, `:score` (range `[-1.0, 1.0]`), and
     `:name` (Unicode name). Returns `nil` if the emoji is not in
-    the ranking.
+    the ranking, or is not a string.
 
   ### Examples
 
@@ -481,7 +520,7 @@ defmodule Text.Emoji do
             name: String.t()
           }
           | nil
-  def sentiment(emoji) when is_binary(emoji) do
+  def sentiment(emoji) do
     Map.get(@emoji_sentiments, emoji)
   end
 
@@ -501,7 +540,8 @@ defmodule Text.Emoji do
 
   * `{score, count}` where `score` is a float in `[-1.0, 1.0]` and
     `count` is the number of emoji that contributed. Returns `nil`
-    when the text contains no scoreable emoji.
+    when the text contains no scoreable emoji, or is not a valid UTF-8
+    string.
 
   ### Examples
 
@@ -514,7 +554,7 @@ defmodule Text.Emoji do
 
   """
   @spec text_sentiment(String.t()) :: {float(), pos_integer()} | nil
-  def text_sentiment(text) when is_binary(text) do
+  def text_sentiment(text) do
     {weighted, weight, count} =
       text
       |> extract()
@@ -541,11 +581,14 @@ defmodule Text.Emoji do
   ### Arguments
 
   * `entries` is a map or keyword list of `emoji => short_name`
-    pairs (where `short_name` is the bare name without colons).
+    pairs (where `short_name` is the bare name without colons). Each
+    emoji and name is a string or an atom.
 
   ### Returns
 
-  * `:ok` on success.
+  * `:ok`. Entries whose emoji or name is not a valid UTF-8 string or
+    an atom are ignored, as is an `entries` that is neither a map nor
+    a list.
 
   ### Examples
 
@@ -561,8 +604,9 @@ defmodule Text.Emoji do
   def add_emoji(entries) do
     new_forward =
       entries
-      |> Enum.into(%{})
-      |> Map.new(fn {k, v} -> {to_string(k), to_string(v)} end)
+      |> Text.Options.pairs()
+      |> Enum.flat_map(&emoji_entry/1)
+      |> Map.new()
 
     new_reverse =
       Enum.into(new_forward, %{}, fn {emoji, name} -> {name, emoji} end)
@@ -573,6 +617,27 @@ defmodule Text.Emoji do
     :persistent_term.put({__MODULE__, :forward}, Map.merge(forward, new_forward))
     :persistent_term.put({__MODULE__, :reverse}, Map.merge(reverse, new_reverse))
     :ok
+  end
+
+  defp emoji_entry({emoji, name}) do
+    emoji = Text.Options.name(emoji)
+    name = Text.Options.name(name)
+
+    if is_nil(emoji) or is_nil(name) do
+      []
+    else
+      [{emoji, name}]
+    end
+  end
+
+  defp delimiter(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.get(:delimiter, ":", &non_empty_string?/1)
+  end
+
+  defp non_empty_string?(delimiter) do
+    delimiter != "" and Text.Options.string?(delimiter)
   end
 
   defp short_names do

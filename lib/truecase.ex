@@ -329,29 +329,13 @@ defmodule Text.Truecase do
   end
 
   defp term_entry({key, value}) do
-    key = term_string(key)
-    value = term_string(value)
+    key = Text.Options.name(key)
+    value = Text.Options.name(value)
 
     if is_nil(key) or is_nil(value) do
       []
     else
       [{String.downcase(key), value}]
-    end
-  end
-
-  defp term_string(nil) do
-    nil
-  end
-
-  defp term_string(term) when is_atom(term) do
-    Atom.to_string(term)
-  end
-
-  defp term_string(term) do
-    if Text.Options.string?(term) do
-      term
-    else
-      nil
     end
   end
 

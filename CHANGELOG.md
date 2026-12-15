@@ -36,6 +36,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Clean`, `Text.Slug`, `Text.Truecase` and `Text.PII` return `""` or `[]` for text that is not a valid UTF-8 string and ignore invalid options. `strip_html/1` no longer raises on a surrogate entity such as `&#55296;`, and a `:placeholder` function returning a non-string gets the default placeholder.
 
+* `Text.Emoji` returns `[]`, `0`, `false`, `""` or `nil` for text that is not a valid UTF-8 string, and ignores an invalid or empty `:delimiter`. `add_emoji/1` ignores entries that are not strings or atoms instead of raising.
+
 * `Text.Slug.slugify/2` inserts its `:separator` as written; a separator such as `"\\1"` was read as a back-reference to the matched text.
 
 * `Text.Language.normalize/1` and `to_locale_string/1` return `:und` / `"und"` for `nil` and unrecognised input instead of `nil`, `"nil"` or raising, so sentiment results report `:und` for a malformed `:language`.

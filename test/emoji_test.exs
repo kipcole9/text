@@ -89,4 +89,45 @@ defmodule Text.EmojiTest do
       assert {_score, 1} = Emoji.text_sentiment("😂🪿")
     end
   end
+
+  describe "invalid input" do
+    @invalid_text [nil, 1, 1.5, :x, %{}, {:a}, ~c"abc", [], <<0xFF, 0xFE>>, "abc" <> <<0xC3>>]
+
+    test "text that is not a valid UTF-8 string has no emoji" do
+      for text <- @invalid_text do
+        assert Emoji.extract(text) == []
+        assert Emoji.count(text) == 0
+        refute Emoji.contains?(text)
+        assert Emoji.strip(text) == ""
+        assert Emoji.demojize(text) == ""
+        assert Emoji.emojize(text) == ""
+        assert Emoji.sentiment(text) == nil
+        assert Emoji.text_sentiment(text) == nil
+      end
+    end
+
+    test "an invalid or empty :delimiter takes the default" do
+      for options <- [nil, "x", 1, [1, 2], [delimiter: ""], [delimiter: 1], [delimiter: <<0xFF>>]] do
+        assert Emoji.demojize("hi 😀", options) == "hi :grinning_face:"
+        assert Emoji.emojize("hi :grinning_face:", options) == "hi 😀"
+      end
+    end
+
+    test "a :delimiter with regex metacharacters is matched as written" do
+      assert Emoji.emojize("(grinning_face( |grinning_face|", delimiter: "(") ==
+               "😀 |grinning_face|"
+    end
+
+    test "add_emoji/1 ignores invalid entries and anything but a map or list" do
+      for entries <- [nil, 1, "x", [1, {:a}]] do
+        assert Emoji.add_emoji(entries) == :ok
+      end
+
+      assert Emoji.add_emoji(%{nil => "x", "🫚" => :ginger_test, <<0xFF>> => "y"}) == :ok
+      assert Emoji.add_emoji([{"🫛", "pea_test"}, :x | :improper]) == :ok
+
+      assert Emoji.demojize("a 🫚 b 🫛") == "a :ginger_test: b :pea_test:"
+      assert Emoji.emojize(":ginger_test: :pea_test:") == "🫚 🫛"
+    end
+  end
 end
