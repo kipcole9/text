@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * Text that is not valid UTF-8, or not a string, no longer makes `Text.Extract`, `Scanner.scan/2` or `Link.shrink/1` raise: it has no links. `Url.validate/3` and `Email.validate/3` return `{:error, :invalid_input}` for such a candidate or a malformed span.
 
+* `Text.Extract.Escape.minimal/1` keeps escapes that are not valid UTF-8 escaped instead of decoding them as Latin-1, escapes raw invalid bytes, and returns `""` for bad input. `Text.Extract.Twitter.apply/2` passes errors through and returns `{:error, :invalid_input}` for a malformed record.
+
 ## [1.0.0] — 2026-09-20
 
 First stable release. No functional change from the unreleased 0.7 series; the version bump signals API stability across the surface documented in the README and guides.

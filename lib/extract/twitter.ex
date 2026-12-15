@@ -23,24 +23,34 @@ defmodule Text.Extract.Twitter do
   Both behaviours match twitter-text's published conformance fixtures.
   """
 
+  alias Text.Extract.Url
+
   @doc """
   Applies Twitter quirks to a parsed URL record.
 
   ### Arguments
 
   * `wrapped` is `{:ok, record}` where `record` is a URL record (from
-    `Text.Extract.Url`). Wrapped form is used so this can be a step in
-    a `with`-style pipeline.
+    `Text.Extract.Url`), or an `{:error, reason}` from an earlier step.
+    Wrapped form is used so this can be a step in a `with`-style
+    pipeline.
 
   * `text` is the original source string.
 
   ### Returns
 
   * `{:ok, record}` — record possibly mutated by quirks (e.g. shorter
-    `:url`, `:span`, `:path`).
+    `:url`, `:span`, `:path`), or
 
   * `{:error, :twitter_quirk_rejected}` — the URL is rejected entirely
-    (e.g. t.co slug exceeds 40 chars).
+    (e.g. t.co slug exceeds 40 chars), or
+
+  * `{:error, reason}` unchanged when `wrapped` is already an error, so
+    a failed earlier step passes straight through, or
+
+  * `{:error, :invalid_input}` when `wrapped` is neither, or `record`
+    lacks a field of a `Text.Extract.Url` record or has one of the
+    wrong type.
 
   ### Examples
 
@@ -53,12 +63,58 @@ defmodule Text.Extract.Twitter do
       []
 
   """
-  @spec apply({:ok, map()}, String.t()) ::
-          {:ok, map()} | {:error, :twitter_quirk_rejected}
-  def apply({:ok, _record} = wrapped, text) do
-    wrapped
-    |> tco_slug_rules()
-    |> apostrophe_s_rule(text)
+  @spec apply({:ok, map()} | {:error, Url.reason()}, String.t()) ::
+          {:ok, map()} | {:error, Url.reason()}
+  def apply({:ok, record} = wrapped, text) do
+    if url_record?(record) do
+      wrapped
+      |> tco_slug_rules()
+      |> apostrophe_s_rule(text)
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  def apply({:error, _reason} = error, _text) do
+    error
+  end
+
+  def apply(_other, _text) do
+    {:error, :invalid_input}
+  end
+
+  # The quirks read and rewrite these fields, so a record must carry all of them, with the types a
+  # `Text.Extract.Url` record gives them.
+  defp url_record?(%{
+         url: url,
+         ascii: ascii,
+         host: host,
+         ascii_host: ascii_host,
+         scheme: scheme,
+         path: path,
+         span: span,
+         query: _query,
+         fragment: _fragment
+       }) do
+    Enum.all?([url, ascii, host, ascii_host], &is_binary/1) and
+      Enum.all?([scheme, path], &optional_string?/1) and span?(span)
+  end
+
+  defp url_record?(_other) do
+    false
+  end
+
+  defp optional_string?(value) do
+    is_nil(value) or is_binary(value)
+  end
+
+  defp span?({start, length})
+       when is_integer(start) and start >= 0 and is_integer(length) and length >= 0 do
+    true
+  end
+
+  defp span?(_other) do
+    false
   end
 
   # ---- t.co slug rules -------------------------------------------------

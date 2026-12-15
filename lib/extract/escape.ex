@@ -33,6 +33,9 @@ defmodule Text.Extract.Escape do
   alias Unicode.LinkBracket
   alias Unicode.LinkTerm
 
+  # The keys a structured URL may carry.
+  @part_keys [:scheme, :host, :path, :query, :value, :fragment]
+
   @doc """
   Rewrites a fully-escaped URL into its minimally escaped, most readable form.
 
@@ -41,7 +44,7 @@ defmodule Text.Extract.Escape do
   * `url` is either a URL string with every non-ASCII byte percent-escaped, or a keyword list of
     already-parsed parts: `:scheme`, `:host`, and any number of `:path`, `:query`, `:value` and
     `:fragment` entries in order. Duplicate keys are expected — one `:path` per segment, and a
-    `:value` following the `:query` it belongs to.
+    `:value` following the `:query` it belongs to. Every value is a UTF-8 string.
 
   The structured form exists because a serialised URL is lossy about its own structure: nothing in
   `https://example.com/α#β` distinguishes a path segment containing `#` from a path followed by a
@@ -51,7 +54,11 @@ defmodule Text.Extract.Escape do
 
   * The URL with escapes removed wherever doing so does not change how the link is detected or
     structured. The scheme and host are returned unchanged, since host encoding is an IDNA question
-    rather than a link-detection one.
+    rather than a link-detection one. An escape that does not decode to valid UTF-8 stays escaped,
+    and a raw byte that is not valid UTF-8 is escaped, or
+
+  * `""` when `url` is a parts list with an unknown key, a value that is not a valid UTF-8 string,
+    or an entry that is not a `{key, value}` pair, or when `url` is neither a string nor a list.
 
   ### Examples
 
@@ -70,12 +77,65 @@ defmodule Text.Extract.Escape do
   """
   @spec minimal(String.t() | keyword()) :: String.t()
   def minimal(url) when is_binary(url) do
-    {authority, rest} = split_authority(url)
+    {authority, rest} =
+      url
+      |> escape_invalid_bytes()
+      |> split_authority()
 
     authority <> escape_parts(rest)
   end
 
   def minimal(parts) when is_list(parts) do
+    if valid_parts?(parts) do
+      serialize_parts(parts)
+    else
+      ""
+    end
+  end
+
+  def minimal(_other) do
+    ""
+  end
+
+  # A structured URL is a proper list of known parts whose values are valid UTF-8 strings.
+  defp valid_parts?([]) do
+    true
+  end
+
+  defp valid_parts?([{key, value} | rest]) when key in @part_keys and is_binary(value) do
+    String.valid?(value) and valid_parts?(rest)
+  end
+
+  defp valid_parts?(_other) do
+    false
+  end
+
+  # A serialised URL should arrive with every non-ASCII byte escaped. A raw byte that is not part of
+  # valid UTF-8 cannot be a character, so it is escaped here, which makes the rest of the work see
+  # it exactly as it would have seen `%XX`.
+  defp escape_invalid_bytes(url) do
+    if String.valid?(url) do
+      url
+    else
+      url
+      |> escape_invalid_bytes([])
+      |> IO.iodata_to_binary()
+    end
+  end
+
+  defp escape_invalid_bytes(<<codepoint::utf8, rest::binary>>, acc) do
+    escape_invalid_bytes(rest, [acc, <<codepoint::utf8>>])
+  end
+
+  defp escape_invalid_bytes(<<byte, rest::binary>>, acc) do
+    escape_invalid_bytes(rest, [acc, percent_encode_byte(byte)])
+  end
+
+  defp escape_invalid_bytes(<<>>, acc) do
+    acc
+  end
+
+  defp serialize_parts(parts) do
     last = last_significant_part(parts)
 
     parts
@@ -214,28 +274,33 @@ defmodule Text.Extract.Escape do
 
     units
     |> Enum.with_index()
-    |> Enum.map(fn {{codepoint, kind}, index} ->
-      cond do
-        # Safety first, and regardless of how the character arrived: a literal character that would
-        # terminate the link has to be escaped, or the URL cannot be read back. This is what makes
-        # a trailing unmatched `)` become `%29` even though it was already literal.
-        breaks_termination?(codepoint, index, last, unmatched) ->
-          percent_encode(codepoint)
+    |> Enum.map(fn
+      # Bytes that are not valid UTF-8 are not characters: they stay exactly as they were escaped.
+      {{byte, :invalid}, _index} ->
+        percent_encode_byte(byte)
 
-        # Structure is only *preserved*, never invented. A literal `/` is a real path separator,
-        # so it stays; a `%2F` is data, so it stays escaped.
-        kind == :literal ->
-          <<codepoint::utf8>>
+      {{codepoint, kind}, index} ->
+        cond do
+          # Safety first, and regardless of how the character arrived: a literal character that would
+          # terminate the link has to be escaped, or the URL cannot be read back. This is what makes
+          # a trailing unmatched `)` become `%29` even though it was already literal.
+          breaks_termination?(codepoint, index, last, unmatched) ->
+            percent_encode(codepoint)
 
-        restructures?(codepoint, part) ->
-          percent_encode(codepoint)
+          # Structure is only *preserved*, never invented. A literal `/` is a real path separator,
+          # so it stays; a `%2F` is data, so it stays escaped.
+          kind == :literal ->
+            <<codepoint::utf8>>
 
-        ambiguous_percent?(codepoint, index, Enum.map(units, &elem(&1, 0))) ->
-          percent_encode(codepoint)
+          restructures?(codepoint, part) ->
+            percent_encode(codepoint)
 
-        true ->
-          <<codepoint::utf8>>
-      end
+          ambiguous_percent?(codepoint, index, Enum.map(units, &elem(&1, 0))) ->
+            percent_encode(codepoint)
+
+          true ->
+            <<codepoint::utf8>>
+        end
     end)
     |> IO.iodata_to_binary()
   end
@@ -279,12 +344,16 @@ defmodule Text.Extract.Escape do
     {open, unmatched} =
       units
       |> Enum.with_index()
-      |> Enum.reduce({[], []}, fn {{codepoint, _kind}, index}, {open, unmatched} ->
-        case LinkTerm.link_term(codepoint) do
-          :open -> {[{codepoint, index} | open], unmatched}
-          :close -> close_bracket(codepoint, index, open, unmatched)
-          _other -> {open, unmatched}
-        end
+      |> Enum.reduce({[], []}, fn
+        {{_byte, :invalid}, _index}, state ->
+          state
+
+        {{codepoint, _kind}, index}, {open, unmatched} ->
+          case LinkTerm.link_term(codepoint) do
+            :open -> {[{codepoint, index} | open], unmatched}
+            :close -> close_bracket(codepoint, index, open, unmatched)
+            _other -> {open, unmatched}
+          end
       end)
 
     MapSet.new(unmatched ++ Enum.map(open, &elem(&1, 1)))
@@ -318,7 +387,7 @@ defmodule Text.Extract.Escape do
   end
 
   defp units(<<byte, rest::binary>>, escaped, acc) do
-    units(rest, [], [{byte, :literal} | flush(escaped, acc)])
+    units(rest, [], [{byte, :invalid} | flush(escaped, acc)])
   end
 
   defp flush([], acc), do: acc
@@ -327,17 +396,27 @@ defmodule Text.Extract.Escape do
     escaped
     |> Enum.reverse()
     |> IO.iodata_to_binary()
-    |> decode_codepoints()
-    |> Enum.reduce(acc, fn codepoint, acc -> [{codepoint, :escaped} | acc] end)
+    |> decode_units([])
+    |> Enum.reduce(acc, fn unit, acc -> [unit | acc] end)
   end
 
-  # A percent sequence that is not valid UTF-8 cannot be a character, so its bytes are kept as they
-  # were rather than being replaced or dropped.
-  defp decode_codepoints(bytes) do
-    case String.valid?(bytes) do
-      true -> String.to_charlist(bytes)
-      false -> :binary.bin_to_list(bytes)
-    end
+  # A percent sequence that is not valid UTF-8 cannot be a character, so each byte that is not part
+  # of one is kept as an `:invalid` unit and written back escaped, rather than being read as the
+  # Latin-1 character with the same number.
+  defp decode_units(<<codepoint::utf8, rest::binary>>, acc) do
+    decode_units(rest, [{codepoint, :escaped} | acc])
+  end
+
+  defp decode_units(<<byte, rest::binary>>, acc) do
+    decode_units(rest, [{byte, :invalid} | acc])
+  end
+
+  defp decode_units(<<>>, acc) do
+    Enum.reverse(acc)
+  end
+
+  defp percent_encode_byte(byte) do
+    "%" <> Base.encode16(<<byte>>)
   end
 
   defp percent_encode(codepoint) do
