@@ -21,6 +21,18 @@ defmodule Text.Extract.EmailTest do
       assert Email.validate("a@b@example.com", {0, 15}) == {:error, :invalid_local}
     end
 
+    test ":strict_idn refuses a host that fails the UTS #39 checks" do
+      assert {:ok, _record} = Email.validate("bob@xn--80ak6aa92e.com", {0, 22})
+
+      assert Email.validate("bob@xn--80ak6aa92e.com", {0, 22}, strict_idn: true) ==
+               {:error, :mixed_script}
+
+      assert {:ok, _record} =
+               Email.validate("bob@xn--80ak6aa92e.com", {0, 22},
+                 strict_idn: [allowed_confusable_scripts: [:cyrillic]]
+               )
+    end
+
     test "a candidate that is not valid UTF-8 is invalid input" do
       assert Email.validate(<<"al", 0xFF, "ice@example.com">>, {0, 17}) ==
                {:error, :invalid_input}

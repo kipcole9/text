@@ -73,12 +73,17 @@ defmodule Text.Extract.Url do
 
   * `:tld_mode` — `:iana` (default) or `:any`. See `Text.Extract.Tld`.
 
-  * `:strict_idn` — when `true`, applies two extra defences against
-    homograph attacks: STD3 ASCII rules in the IDNA call (rejects `_`
-    in labels), and the UTS #39 checks of `Text.Extract.Script.safe_host?/2`
-    on each label (rejects hosts like `аpple.com`, where the `а` is
-    Cyrillic, and `xn--80ak6aa92e.com`, Cyrillic letters that look
-    like `apple`). Default `false` (matches Twitter behaviour).
+  * `:strict_idn` — `true`, `false` or a keyword list of UTS #39
+    options. When it is `true` or a list, IDNA uses STD3 ASCII rules
+    (rejects `_` in labels), and the host is kept only when every label
+    passes the UTS #39 checks of `Text.Extract.Script.safe_host?/2`:
+    that rejects hosts like `аpple.com`, where the `а` is Cyrillic, and
+    `xn--80ak6aa92e.com`, Cyrillic letters that look like `apple`. The
+    list may hold the `:restriction_level` and
+    `:allowed_confusable_scripts` options of `safe_host?/2`:
+    `[allowed_confusable_scripts: [:cyrillic]]` keeps `рус.рф`, and
+    with it Cyrillic hosts that look like Latin ones. `true` is the same
+    as `[]`. Default `false` (matches Twitter behaviour).
 
   * `:twitter_quirks` — when `true`, applies the Twitter-text-specific
     rules in `Text.Extract.Twitter` (t.co slug max 40 chars, English
@@ -150,10 +155,13 @@ defmodule Text.Extract.Url do
     end
   end
 
-  defp check_script(_host, false), do: :ok
+  # `strict` is `false` or the UTS #39 options `Options` kept.
+  defp check_script(_host, false) do
+    :ok
+  end
 
-  defp check_script(host, true) do
-    if Script.safe_host?(strip_root_label(host)) do
+  defp check_script(host, checks) do
+    if Script.safe_host?(strip_root_label(host), checks) do
       :ok
     else
       {:error, :mixed_script}
@@ -450,7 +458,7 @@ defmodule Text.Extract.Url do
       check_hyphens: true,
       check_bidi: true,
       check_joiners: true,
-      use_std3_ascii_rules: strict
+      use_std3_ascii_rules: is_list(strict)
     ]
 
     case Unicode.IDNA.to_ascii(strip_root_label(host), options) do

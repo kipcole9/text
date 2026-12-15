@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Extract.Script.safe_host?/2` — whether every label of a host passes the UTS #39 checks of `Unicode.IDNA.Security`, as browsers decide whether to show it in Unicode.
 
+* `:strict_idn` accepts a keyword list of the `:restriction_level` and `:allowed_confusable_scripts` options of `safe_host?/2`, so `strict_idn: [allowed_confusable_scripts: [:cyrillic]]` keeps `рус.рф`. `true` is the same as `[]`.
+
 ### Changed
 
 * `:strict_idn` now checks each host label with `safe_host?/2` instead of the whole host with `single_script?/1`, so `ελλάδα.gr` is accepted and a spoof written as `xn--80ak6aa92e.com` is refused. Requires `unicode_idna ~> 0.3`.
@@ -17,6 +19,8 @@ All notable changes to this project are documented here. The format follows [Kee
 * The lock moves to `decimal` 3.2.1, `phoenix_html` 4.4.0 and `yaml_elixir` 2.13.1, clearing three `mix hex.audit` advisories, and to the latest of every other dependency. Text calls none of the affected functions.
 
 ### Fixed
+
+* `:strict_idn` now applies the UTS #39 host check to email addresses as well as URLs, so `bob@xn--80ak6aa92e.com` is refused with `:mixed_script`, a new `Text.Extract.Email` reason.
 
 * `Text.Extract.autolink/2` no longer writes `:url_attrs` and `:email_attrs` names unchecked, which allowed markup injection: invalid names, and values that are not strings, atoms or numbers, are dropped. An unknown `:href_scheme` now falls back to `https`.
 

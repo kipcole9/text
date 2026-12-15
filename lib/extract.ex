@@ -91,10 +91,17 @@ defmodule Text.Extract do
 
   * `:tld_mode` — `:iana` (default) or `:any`. See `Text.Extract.Tld`.
 
-  * `:strict_idn` — when `true`, IDNA uses STD3 ASCII rules (rejects
-    `_` in labels), and a host is kept only when every label passes the
-    UTS #39 checks of `Text.Extract.Script.safe_host?/2`. Default
-    `false`.
+  * `:strict_idn` — `true`, `false` or a keyword list of UTS #39
+    options. When it is `true` or a list, IDNA uses STD3 ASCII rules
+    (rejects `_` in labels), and the host is kept only when every label
+    passes the UTS #39 checks of `Text.Extract.Script.safe_host?/2`:
+    that rejects hosts like `аpple.com`, where the `а` is Cyrillic, and
+    `xn--80ak6aa92e.com`, Cyrillic letters that look like `apple`. The
+    list may hold the `:restriction_level` and
+    `:allowed_confusable_scripts` options of `safe_host?/2`:
+    `[allowed_confusable_scripts: [:cyrillic]]` keeps `рус.рф`, and
+    with it Cyrillic hosts that look like Latin ones. `true` is the same
+    as `[]`. Default `false`.
 
   Unknown options, and options with an invalid value, are ignored
   and the default applies. Options may also be given as a map.
@@ -154,8 +161,17 @@ defmodule Text.Extract do
 
   * `:tld_mode` — `:iana` (default) or `:any`.
 
-  * `:strict_idn` — when `true`, IDNA uses STD3 ASCII rules. Default
-    `false`.
+  * `:strict_idn` — `true`, `false` or a keyword list of UTS #39
+    options. When it is `true` or a list, IDNA uses STD3 ASCII rules
+    (rejects `_` in labels), and the host is kept only when every label
+    passes the UTS #39 checks of `Text.Extract.Script.safe_host?/2`:
+    that rejects hosts like `аpple.com`, where the `а` is Cyrillic, and
+    `xn--80ak6aa92e.com`, Cyrillic letters that look like `apple`. The
+    list may hold the `:restriction_level` and
+    `:allowed_confusable_scripts` options of `safe_host?/2`:
+    `[allowed_confusable_scripts: [:cyrillic]]` keeps `рус.рф`, and
+    with it Cyrillic hosts that look like Latin ones. `true` is the same
+    as `[]`. Default `false`.
 
   Unknown options, and options with an invalid value, are ignored
   and the default applies. Options may also be given as a map.

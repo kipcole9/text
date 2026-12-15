@@ -14,7 +14,7 @@ defmodule Text.Extract.Email do
   rejection.
   """
 
-  alias Text.Extract.{Link, Options, Tld}
+  alias Text.Extract.{Link, Options, Script, Tld}
 
   @typedoc "Parsed email record."
   @type email_record :: %{
@@ -37,6 +37,7 @@ defmodule Text.Extract.Email do
           | :invalid_host
           | :idna_failed
           | :invalid_tld
+          | :mixed_script
 
   # RFC 5322 atext (excluding `@` and `.` which are structural). EAI
   # mode (RFC 6531) additionally accepts any non-ASCII codepoint.
@@ -64,8 +65,17 @@ defmodule Text.Extract.Email do
 
   * `:tld_mode` — `:iana` (default) or `:any`.
 
-  * `:strict_idn` — when `true`, IDNA uses STD3 ASCII rules. Default
-    `false`.
+  * `:strict_idn` — `true`, `false` or a keyword list of UTS #39
+    options. When it is `true` or a list, IDNA uses STD3 ASCII rules
+    (rejects `_` in labels), and the host is kept only when every label
+    passes the UTS #39 checks of `Text.Extract.Script.safe_host?/2`:
+    that rejects hosts like `аpple.com`, where the `а` is Cyrillic, and
+    `xn--80ak6aa92e.com`, Cyrillic letters that look like `apple`. The
+    list may hold the `:restriction_level` and
+    `:allowed_confusable_scripts` options of `safe_host?/2`:
+    `[allowed_confusable_scripts: [:cyrillic]]` keeps `рус.рф`, and
+    with it Cyrillic hosts that look like Latin ones. `true` is the same
+    as `[]`. Default `false`.
 
   Unknown options, and options with an invalid value, are ignored
   and the default applies. Options may also be given as a map.
@@ -125,7 +135,8 @@ defmodule Text.Extract.Email do
          :ok <- check_local(local, eai?),
          :ok <- check_host(host),
          {:ok, ascii_host} <- idna_host(host, strict),
-         :ok <- check_tld(ascii_host, tld_mode) do
+         :ok <- check_tld(ascii_host, tld_mode),
+         :ok <- check_script(host, strict) do
       {:ok,
        %{
          email: raw,
@@ -218,12 +229,25 @@ defmodule Text.Extract.Email do
       check_hyphens: true,
       check_bidi: true,
       check_joiners: true,
-      use_std3_ascii_rules: strict
+      use_std3_ascii_rules: is_list(strict)
     ]
 
     case Unicode.IDNA.to_ascii(host, options) do
       {:ok, ascii} -> {:ok, String.downcase(ascii)}
       {:error, _} -> {:error, :idna_failed}
+    end
+  end
+
+  # `strict` is `false` or the UTS #39 options `Options` kept.
+  defp check_script(_host, false) do
+    :ok
+  end
+
+  defp check_script(host, checks) do
+    if Script.safe_host?(host, checks) do
+      :ok
+    else
+      {:error, :mixed_script}
     end
   end
 

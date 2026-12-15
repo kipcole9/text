@@ -6,8 +6,13 @@ defmodule Text.Extract.Options do
   # `Text.Extract.Email`, so that no option value can make them raise.
   # An option is kept only when its key is known and its value is valid;
   # anything else is dropped and the option's default applies.
+  #
+  # `:strict_idn` is normalised to `false` or a keyword list of the
+  # UTS #39 options for `Text.Extract.Script.safe_host?/2`: `true`
+  # becomes `[]`, and invalid entries of a list are dropped.
 
-  @boolean_options [:eai, :require_scheme, :strict_idn, :twitter_quirks]
+  @boolean_options [:eai, :require_scheme, :twitter_quirks]
+  @restriction_levels Unicode.IDNA.Security.restriction_levels()
   @renderer_options [:url_renderer, :email_renderer]
   @attribute_options [:url_attrs, :email_attrs]
   @tld_modes [:iana, :any]
@@ -44,6 +49,18 @@ defmodule Text.Extract.Options do
 
   defp valid_option({key, value} = option) when key in @boolean_options and is_boolean(value) do
     {:ok, option}
+  end
+
+  defp valid_option({:strict_idn, false} = option) do
+    {:ok, option}
+  end
+
+  defp valid_option({:strict_idn, true}) do
+    {:ok, {:strict_idn, []}}
+  end
+
+  defp valid_option({:strict_idn, checks}) when is_list(checks) do
+    {:ok, {:strict_idn, idn_checks(checks, [])}}
   end
 
   defp valid_option({:tld_mode, mode} = option) when mode in @tld_modes do
@@ -87,6 +104,37 @@ defmodule Text.Extract.Options do
   end
 
   defp strings(_end_of_list, acc) do
+    Enum.reverse(acc)
+  end
+
+  defp idn_checks([{:restriction_level, level} = check | rest], acc)
+       when level in @restriction_levels do
+    idn_checks(rest, [check | acc])
+  end
+
+  defp idn_checks([{:allowed_confusable_scripts, scripts} | rest], acc) when is_list(scripts) do
+    idn_checks(rest, [{:allowed_confusable_scripts, atoms(scripts, [])} | acc])
+  end
+
+  defp idn_checks([_other | rest], acc) do
+    idn_checks(rest, acc)
+  end
+
+  defp idn_checks(_end_of_list, acc) do
+    Enum.reverse(acc)
+  end
+
+  # Keeps the atom elements of a script list. Dropping the others
+  # narrows what is allowed; it never widens it.
+  defp atoms([element | rest], acc) when is_atom(element) do
+    atoms(rest, [element | acc])
+  end
+
+  defp atoms([_element | rest], acc) do
+    atoms(rest, acc)
+  end
+
+  defp atoms(_end_of_list, acc) do
     Enum.reverse(acc)
   end
 end

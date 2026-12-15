@@ -74,6 +74,35 @@ defmodule Text.ExtractTest do
       end
     end
 
+    test ":strict_idn takes UTS #39 options, so an allowed confusable script is kept" do
+      input = "See http://рус.рф and http://xn--80ak6aa92e.com now"
+
+      assert [] = Extract.urls(input, strict_idn: true)
+
+      assert [%{host: "рус.рф"}, %{host: "xn--80ak6aa92e.com"}] =
+               Extract.urls(input, strict_idn: [allowed_confusable_scripts: [:cyrillic]])
+    end
+
+    test ":strict_idn with a restriction level judges each label against it" do
+      input = "See http://東京tokyo.jp now"
+
+      assert [_] = Extract.urls(input, strict_idn: true)
+      assert [] = Extract.urls(input, strict_idn: [restriction_level: :ascii_only])
+    end
+
+    test ":strict_idn applies to email hosts as it does to URL hosts" do
+      input = "Write to bob@xn--80ak6aa92e.com, ann@рус.рф or kim@müller.de"
+      cyrillic_a = <<0x0430::utf8>>
+
+      assert [%{email: "kim@müller.de"}] = Extract.emails(input, strict_idn: true)
+
+      assert [_, _, _] =
+               Extract.emails(input, strict_idn: [allowed_confusable_scripts: [:cyrillic]])
+
+      assert [] = Extract.emails("x@" <> cyrillic_a <> "pple.com", strict_idn: true)
+      assert [_] = Extract.emails("x@" <> cyrillic_a <> "pple.com")
+    end
+
     test "spans use byte offsets" do
       [r] = Extract.urls("hi http://x.com bye")
       assert r.span == {3, 12}

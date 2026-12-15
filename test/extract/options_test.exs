@@ -8,7 +8,7 @@ defmodule Text.Extract.OptionsTest do
       options = [
         eai: false,
         require_scheme: true,
-        strict_idn: true,
+        strict_idn: false,
         twitter_quirks: false,
         tld_mode: :any,
         href_scheme: :http,
@@ -55,7 +55,37 @@ defmodule Text.Extract.OptionsTest do
     end
 
     test "a map is normalised like a keyword list" do
-      assert Options.normalize(%{strict_idn: true, tld_mode: :bogus}) == [strict_idn: true]
+      assert Options.normalize(%{strict_idn: false, tld_mode: :bogus}) == [strict_idn: false]
+    end
+
+    test ":strict_idn true is the same as an empty list of checks" do
+      assert Options.normalize(strict_idn: true) == [strict_idn: []]
+    end
+
+    test ":strict_idn keeps valid UTS #39 checks and drops the rest" do
+      options = [
+        strict_idn: [
+          {:restriction_level, :highly_restrictive},
+          {:restriction_level, :bogus},
+          {:allowed_confusable_scripts, [:cyrillic, "greek", 1]},
+          {:allowed_confusable_scripts, :cyrillic},
+          {:other, true},
+          :not_a_pair
+        ]
+      ]
+
+      assert Options.normalize(options) == [
+               strict_idn: [
+                 restriction_level: :highly_restrictive,
+                 allowed_confusable_scripts: [:cyrillic]
+               ]
+             ]
+    end
+
+    test ":strict_idn of any other shape is dropped" do
+      for value <- [nil, 1, "yes", %{}, {:restriction_level, :ascii_only}] do
+        assert Options.normalize(strict_idn: value) == []
+      end
     end
 
     test "anything other than a list or map is no options" do

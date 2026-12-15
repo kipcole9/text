@@ -4,8 +4,6 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## Open
 
-* [ ] **`:strict_idn` takes UTS #39 options, and covers email hosts** — accept a keyword list (`strict_idn: [allowed_confusable_scripts: [:cyrillic]]`) as well as `true`, passed to `Text.Extract.Script.safe_host?/2`, so a host such as `рус.рф` can be allowed on purpose. Apply the same label check to email hosts, which today get only the STD3 rules: `bob@xn--80ak6aa92e.com` is accepted while the same host in a URL is refused.
-
 * [ ] **House-style sweep of `lib`** — rewrite the 531 keyword-form clauses (`def f(x), do: …`) in full block form and break the 54 one-line multi-step pipelines onto separate lines. A separate commit with no change in behaviour.
 
 * [ ] **`unicode_emoji` package** — extract a standalone hex package, like `unicode_string` and `unicode_set`, with the full CLDR emoji annotations: short names, keywords, presentation and component flags, ZWJ sequences and skin-tone modifiers. `Text.Emoji` then drops its hand-curated lookup and handles ZWJ sequences such as `👨‍👩‍👧‍👦` as one emoji rather than four.
@@ -51,6 +49,8 @@ Each of these would dominate the project; revisit only if there is clear demand.
 * [ ] **Text augmentation** — `nlpaug`-style; low demand.
 
 ## Done
+
+* [x] **`:strict_idn` takes UTS #39 options and covers email hosts** — a keyword list of `safe_host?/2` options, and the label check on email hosts. 2026-12-15, unreleased (1.1.0).
 
 * [x] **`mix text.download_lemma_data`** — fetches non-English lemma dictionaries into the `Text.Data` cache, since bundling them would push the package near hex's 8 MB limit. 2026-05-02, v0.5.0.
 
