@@ -38,16 +38,16 @@ defmodule Text.WordCloud.Tokens do
   corpus of independent documents; sentences from later documents
   follow those of earlier ones in the output.
   """
-  @spec prepare(String.t() | [String.t()], keyword()) :: prepared()
-  def prepare(input, options) when is_binary(input), do: prepare([input], options)
-
-  def prepare(documents, options) when is_list(documents) do
-    case_fold? = Keyword.get(options, :case_fold, true)
-    locale = Keyword.get(options, :locale)
-    stopwords = resolve_stopword_set(options)
+  @spec prepare(term(), term()) :: prepared()
+  def prepare(input, options) do
+    options = options(options, {1, 1})
+    case_fold? = Keyword.fetch!(options, :case_fold)
+    locale = Keyword.fetch!(options, :locale)
+    stopwords = stopword_set(options)
 
     sentences =
-      documents
+      input
+      |> documents()
       |> Enum.flat_map(&split_into_sentences(&1, locale))
       |> Enum.map(&split_words(&1, locale))
       |> Enum.map(&maybe_fold(&1, case_fold?))
@@ -107,16 +107,95 @@ defmodule Text.WordCloud.Tokens do
     end)
   end
 
-  # ---- internals --------------------------------------------------------
+  @doc """
+  The documents in `input`: `[input]` for a valid UTF-8 string, the
+  valid strings of a list, and `[]` for anything else.
+  """
+  @spec documents(term()) :: [String.t()]
+  def documents(input) when is_binary(input) do
+    if String.valid?(input) do
+      [input]
+    else
+      []
+    end
+  end
 
-  defp resolve_stopword_set(options) do
+  def documents(input) do
+    Text.Options.strings(input)
+  end
+
+  @doc """
+  Returns `options` as a keyword list with the options every backend
+  shares validated: `:ngram_range` (defaulting to `ngram_default`),
+  `:case_fold`, `:locale` and `:stopwords`. An invalid value takes the
+  default; other options are kept as given.
+  """
+  @spec options(term(), {pos_integer(), pos_integer()}) :: keyword()
+  def options(options, ngram_default) do
+    options = Text.Options.keyword(options)
+
+    Keyword.merge(options,
+      ngram_range: Text.Options.get(options, :ngram_range, ngram_default, &ngram_range?/1),
+      case_fold: Text.Options.boolean(options, :case_fold, true),
+      locale: Text.Options.get(options, :locale, nil, &Text.Options.string?/1),
+      stopwords: Text.Options.get(options, :stopwords, :auto, &stopwords?/1)
+    )
+  end
+
+  @doc """
+  Whether `range` is a valid `{min, max}` n-gram range.
+  """
+  @spec ngram_range?(term()) :: boolean()
+  def ngram_range?({min, max}) when is_integer(min) and is_integer(max) do
+    min >= 1 and max >= min
+  end
+
+  def ngram_range?(_range) do
+    false
+  end
+
+  @doc """
+  Resolves the `:stopwords` option to a set of stopwords.
+  """
+  @spec stopword_set(keyword()) :: MapSet.t(String.t())
+  def stopword_set(options) do
     case Keyword.get(options, :stopwords, :auto) do
       :none -> MapSet.new()
-      :auto -> auto_stopwords(options)
       {:extend, extras} -> extend_stopwords(options, extras)
       %MapSet{} = set -> set
-      list when is_list(list) -> MapSet.new(list)
+      list when is_list(list) -> list |> Text.Options.strings() |> MapSet.new()
+      _auto -> auto_stopwords(options)
     end
+  end
+
+  @doc """
+  The well-formed term entries of `terms`: maps with a valid string
+  `:term`, a `:weight` in `0..1`, and `:count` and `:kind` keys. `[]`
+  for anything that is not a list; an improper list ends the walk.
+  """
+  @spec term_entries(term()) :: [map()]
+  def term_entries([%{term: term, weight: weight, count: _, kind: _} = entry | rest])
+      when is_number(weight) and weight >= 0 and weight <= 1 do
+    if Text.Options.string?(term) do
+      [entry | term_entries(rest)]
+    else
+      term_entries(rest)
+    end
+  end
+
+  def term_entries([_other | rest]) do
+    term_entries(rest)
+  end
+
+  def term_entries(_end_of_list) do
+    []
+  end
+
+  # ---- internals --------------------------------------------------------
+
+  defp stopwords?(stopwords) do
+    stopwords in [:auto, :none] or is_list(stopwords) or is_struct(stopwords, MapSet) or
+      match?({:extend, extras} when is_list(extras), stopwords)
   end
 
   defp auto_stopwords(options) do
@@ -135,7 +214,9 @@ defmodule Text.WordCloud.Tokens do
     if language && Text.Stopwords.available?(language) do
       Text.Stopwords.extend(language, extras)
     else
-      MapSet.new(extras)
+      extras
+      |> Text.Options.strings()
+      |> MapSet.new()
     end
   end
 

@@ -267,4 +267,71 @@ defmodule Text.EmbeddingTest do
       assert Embedding.size(emb) == 3
     end
   end
+
+  describe "invalid input" do
+    setup do
+      path =
+        write_vec("invalid_input.vec", """
+        3 2
+        king 1.0 0.5
+        queen 0.9 0.6
+        man 0.2 0.1
+        """)
+
+      {:ok, embeddings} = Embedding.load(path)
+      %{embeddings: embeddings, path: path}
+    end
+
+    test "load/2 returns an error for a path that is not a string", %{path: path} do
+      for bad <- [nil, 1, :path, %{}, [1 | 2], <<0xFF>>] do
+        assert Embedding.load(bad) == {:error, :invalid_path}
+      end
+
+      assert {:ok, _} = Embedding.load(String.to_charlist(path))
+    end
+
+    test "load/2 rejects a zero dimension and skips tokens that are not UTF-8" do
+      assert Embedding.load(write_vec("dim0.vec", "1 0\nx\n")) == {:error, :malformed_header}
+
+      path = write_vec("bad_token.vec", "2 2\n" <> <<0xFF, 0xFE>> <> " 1.0 2.0\nok 1.0 2.0\n")
+      assert {:ok, embeddings} = Embedding.load(path)
+      assert Embedding.size(embeddings) == 1
+    end
+
+    test "load/2 ignores invalid options", %{path: path} do
+      {:ok, expected} = Embedding.load(path)
+
+      for options <- [nil, "x", [1, 2], [filter: :x, max_tokens: -1]] do
+        assert {:ok, embeddings} = Embedding.load(path, options)
+        assert embeddings.vocab == expected.vocab
+      end
+
+      {:ok, filtered} = Embedding.load(path, filter: ["king", 1, nil])
+      assert Map.keys(filtered.vocab) == ["king"]
+    end
+
+    test "lookups on a non-embedding or a non-token are empty", %{embeddings: embeddings} do
+      for bad <- [nil, 1, :king, %{}, <<0xFF>>] do
+        assert Embedding.vector(bad, "king") == nil
+        assert Embedding.vector(embeddings, bad) == nil
+        assert Embedding.similarity(bad, "king", "queen") == nil
+        assert Embedding.similarity(embeddings, bad, "queen") == nil
+        assert Embedding.nearest(bad, "king") == []
+        assert Embedding.nearest(embeddings, bad) == []
+        assert Embedding.analogy(bad, "king", "man", "queen") == []
+        assert Embedding.analogy(embeddings, bad, "man", "queen") == []
+        assert Embedding.size(bad) == 0
+      end
+    end
+
+    test ":k must be a non-negative integer", %{embeddings: embeddings} do
+      expected = Embedding.nearest(embeddings, "king")
+
+      for options <- [nil, [k: -1], [k: "x"]] do
+        assert Embedding.nearest(embeddings, "king", options) == expected
+      end
+
+      assert Embedding.nearest(embeddings, "king", k: 0) == []
+    end
+  end
 end

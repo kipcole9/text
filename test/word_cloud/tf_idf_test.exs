@@ -86,14 +86,32 @@ defmodule Text.WordCloud.Backends.TFIDFTest do
       assert Enum.all?(weights, &(&1 >= 0.0 and &1 <= 1.0))
     end
 
-    test "raises if the reference corpus is empty" do
-      assert_raise ArgumentError, ~r/empty/, fn ->
-        WordCloud.terms("hello world",
+    test "treats an empty or invalid reference corpus as none" do
+      import ExUnit.CaptureIO
+
+      for reference <- [[], [1, nil], :x, "corpus"] do
+        capture_io(:stderr, fn ->
+          result =
+            WordCloud.terms("hello world hello",
+              scoring: :tf_idf,
+              reference_corpus: reference,
+              language: nil
+            )
+
+          assert [%{term: "hello", weight: 1.0} | _] = result
+        end)
+      end
+    end
+
+    test "ignores reference IDF entries that are not numbers" do
+      result =
+        WordCloud.terms("hello world hello",
           scoring: :tf_idf,
-          reference_corpus: [],
+          reference_corpus: %{"hello" => "x", "world" => 2.0},
           language: nil
         )
-      end
+
+      assert Enum.all?(result, &is_float(&1.weight))
     end
 
     test "respects :ngram_range when explicitly set" do

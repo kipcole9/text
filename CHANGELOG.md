@@ -40,6 +40,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Sentiment`, `Text.Stopwords`, `Text.Collocation`, `Text.KWIC`, `Text.IR` and `Text.Inflect.En` return their empty values for invalid input and ignore invalid options; an unknown language falls back to English (Sentiment) or an empty set (Stopwords) instead of raising.
 
+* `Text.WordCloud`, its backends, `Layout`, `SVG` and `Text.Embedding` return their empty values for invalid input and ignore invalid options. An unknown `:scoring`, an empty reference corpus or an unsupported `:stem` language now takes the default instead of raising.
+
+* `Text.WordCloud.SVG.render/2` no longer writes unchecked colours, sizes or `:font_weight` into attributes, which allowed markup injection: invalid colours are dropped or take the default.
+
+* YAKE and TextRank take linear time in the length of a sentence (32,000 tokens: 2.5 s to 0.14 s), and `Layout.layout/2` tries at most 100,000 spiral positions per term.
+
 * `Text.Sentiment.Lexicon.score/3` and `Text.KWIC.concordance/3` take linear time: scoring 32,000 tokens drops from 850 ms to 80 ms.
 
 * `Text.Spell` (above 20 graphemes) and `Text.Hyphenation` (above 128 codepoints) leave over-long words unchanged instead of running for seconds, and `Text.Spell` resolves its frequency table once per call, which makes correction 2–6 times faster.

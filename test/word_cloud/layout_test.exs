@@ -141,4 +141,42 @@ defmodule Text.WordCloud.LayoutTest do
   defp boxes_overlap?({l1, t1, r1, b1}, {l2, t2, r2, b2}) do
     not (r1 <= l2 or r2 <= l1 or b1 <= t2 or b2 <= t1)
   end
+
+  describe "invalid input" do
+    test "terms that are not a list of term maps lay out nothing" do
+      for terms <- [nil, 1, "x", %{}, [1 | 2], [nil, %{term: 1, weight: 0.5}]] do
+        assert Layout.layout(terms) == []
+      end
+
+      assert [%{term: "a"}] = Layout.layout([nil, term("a", 1.0), term("b", 2.0) | :tail])
+    end
+
+    test "invalid options are ignored" do
+      terms = [term("alpha", 1.0), term("beta", 0.5)]
+      expected = Layout.layout(terms)
+
+      for options <- [
+            nil,
+            "x",
+            [1, 2],
+            [width: -1, height: "x", padding: -3],
+            [font_size_range: :x, rotations: [:a], spiral_step: 0],
+            [font_metrics: :x, max_spiral_radius: -1]
+          ] do
+        assert Layout.layout(terms, options) == expected
+      end
+
+      assert Layout.layout(terms, font_metrics: fn _term, _size -> :nonsense end) == expected
+    end
+
+    test "a tiny spiral step on a huge canvas does not stall" do
+      terms = for index <- 1..20, do: term("w#{index}", index / 20)
+      options = [spiral_step: 1.0e-9, width: 1.0e7, height: 1.0e7]
+
+      {microseconds, placements} = :timer.tc(fn -> Layout.layout(terms, options) end)
+
+      assert length(placements) == 20
+      assert microseconds < 5_000_000
+    end
+  end
 end

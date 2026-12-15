@@ -175,11 +175,52 @@ defmodule Text.WordCloud.SVGTest do
   end
 
   describe "render/2 — invalid input" do
-    test "raises on a non-list, non-Color.Palette palette" do
+    test "an unsupported palette renders in the single fill colour" do
       placements = placements_for("alpha beta gamma alpha beta.")
 
-      assert_raise ArgumentError, ~r/expected :palette/, fn ->
-        SVG.render(placements, palette: 42)
+      for palette <- [42, %{}, "#fff", {:a}] do
+        assert SVG.render(placements, palette: palette) == SVG.render(placements)
+      end
+    end
+
+    test "colours that are not colours cannot inject markup" do
+      placement = %{term: "a<b", x: 1, y: 2, font_size: 12, rotation: 0, weight: 1.0}
+
+      svg =
+        SVG.render([placement],
+          palette: [~s|#fff" onload="x|, {:a}],
+          fill: ~s|#000"/><script>|,
+          background: "#12345",
+          font_weight: ~s|bold"x|,
+          width: ~s|1" onload="x|
+        )
+
+      refute svg =~ "onload"
+      refute svg =~ "<script"
+      refute svg =~ "<rect"
+      assert svg =~ ~s|fill="#1f2937"|
+      assert svg =~ ~s|font-weight="bold&quot;x"|
+      assert svg =~ ~s|width="800"|
+    end
+
+    test "invalid placements are left out and invalid options ignored" do
+      placements = placements_for("alpha beta gamma alpha beta.")
+      expected = SVG.render(placements)
+
+      assert SVG.render([nil, 1, %{term: 1, x: 0} | placements]) == expected
+
+      for options <- [
+            nil,
+            "x",
+            [1, 2],
+            [color_strategy: :x, palette_direction: :x, font_family: 1]
+          ] do
+        assert SVG.render(placements, options) == expected
+      end
+
+      for placements <- [nil, 1, "x", %{}, [1 | 2]] do
+        assert SVG.render(placements) =~ "</svg>"
+        refute SVG.render(placements) =~ "<text"
       end
     end
   end

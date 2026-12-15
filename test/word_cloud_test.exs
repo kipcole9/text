@@ -195,9 +195,11 @@ defmodule Text.WordCloudTest do
   end
 
   describe "terms/2 — backend resolution" do
-    test "raises for an unknown scoring atom" do
-      assert_raise ArgumentError, ~r/unknown :scoring backend/, fn ->
-        WordCloud.terms("hello world", scoring: :nonexistent)
+    test "an unknown scoring backend takes the default" do
+      expected = WordCloud.terms("hello world hello")
+
+      for scoring <- [:nonexistent, String, "yake", 1] do
+        assert WordCloud.terms("hello world hello", scoring: scoring) == expected
       end
     end
 
@@ -270,6 +272,65 @@ defmodule Text.WordCloudTest do
 
       assert phrase.count == 12 and phrase.kind == :phrase
       assert word.count == 4 and word.kind == :word
+    end
+  end
+
+  describe "invalid input" do
+    test "terms/2 is empty for input that is neither a string nor a list" do
+      for scoring <- [:yake, :frequency, :rake, :text_rank, :tf_idf],
+          input <- [nil, 1, :text, %{}, {:a}, <<0xFF, 0xFE>>] do
+        assert WordCloud.terms(input, scoring: scoring, reference_corpus: %{}) == []
+      end
+    end
+
+    test "terms/2 ignores list elements that are not strings" do
+      text = "Elixir runs on the Erlang VM. Elixir is functional."
+
+      assert WordCloud.terms([1, text, nil | :tail]) == WordCloud.terms([text])
+    end
+
+    test "terms/2 ignores invalid options" do
+      text = "Elixir runs on the Erlang VM. Elixir is functional."
+      expected = WordCloud.terms(text)
+
+      for options <- [
+            nil,
+            "x",
+            [1, 2],
+            [max_terms: -1, min_count: :x, include: :x, case_fold: nil],
+            [ngram_range: {0, 1}, stopwords: :x, stem: "yes"],
+            [stopwords: {:extend, :x}],
+            [language: {:auto, nil}]
+          ] do
+        assert WordCloud.terms(text, options) == expected
+      end
+    end
+
+    test "YAKE and TextRank are linear in the length of a sentence" do
+      words = ~w(alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu)
+      text = Enum.map_join(1..32_000, " ", fn index -> Enum.at(words, rem(index * 7, 12)) end)
+
+      for scoring <- [:yake, :text_rank] do
+        {microseconds, terms} = :timer.tc(fn -> WordCloud.terms(text, scoring: scoring) end)
+
+        assert terms != []
+        assert microseconds < 5_000_000
+      end
+    end
+
+    test "to_d3_cloud/2 keeps only term entries and ignores invalid options" do
+      terms = [%{term: "elixir", weight: 1.0, count: 5, kind: :word}]
+      expected = WordCloud.to_d3_cloud(terms)
+
+      for bad <- [nil, 1, "x", %{}, [1 | 2]] do
+        assert WordCloud.to_d3_cloud(bad) == []
+      end
+
+      assert WordCloud.to_d3_cloud([nil, %{term: "x", weight: 2.0} | terms]) == expected
+
+      for options <- [nil, [font_size_range: :x, scale: :x], [font_size_range: {10, 1}]] do
+        assert WordCloud.to_d3_cloud(terms, options) == expected
+      end
     end
   end
 end

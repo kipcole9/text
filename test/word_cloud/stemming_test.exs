@@ -128,21 +128,20 @@ defmodule Text.WordCloud.StemmingTest do
     end
   end
 
-  describe ":stem error cases" do
-    test "raises when :stem is true with no language" do
-      assert_raise ArgumentError, ~r/requires a :language or :stem_language/, fn ->
-        WordCloud.terms("hello world", scoring: :frequency, stem: true)
-      end
+  describe ":stem without a usable language" do
+    test "is ignored when :stem is true with no language" do
+      assert WordCloud.terms("hello world", scoring: :frequency, stem: true) ==
+               WordCloud.terms("hello world", scoring: :frequency)
     end
 
-    test "raises when stem language is not supported by Text.Stemmer" do
-      assert_raise ArgumentError, ~r/does not support language/, fn ->
-        WordCloud.terms("hello world",
-          scoring: :frequency,
-          language: :en,
-          stem: true,
-          stem_language: :klingon
-        )
+    test "is ignored when the stem language is not supported by Text.Stemmer" do
+      for stem_language <- [:klingon, "zz", 1, %{}] do
+        assert WordCloud.terms("hello world",
+                 scoring: :frequency,
+                 language: :en,
+                 stem: true,
+                 stem_language: stem_language
+               ) == WordCloud.terms("hello world", scoring: :frequency, language: :en)
       end
     end
   end

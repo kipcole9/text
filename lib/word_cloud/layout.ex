@@ -58,6 +58,10 @@ defmodule Text.WordCloud.Layout do
           optional(any()) => any()
         }
 
+  # The most spiral positions tried for one term, so that a tiny
+  # `:spiral_step` or a huge canvas cannot stall the layout.
+  @max_spiral_samples 100_000
+
   @typedoc "Width/height pixel metrics for a term at a given font size."
   @type metrics :: {width :: number(), height :: number()}
 
@@ -108,11 +112,20 @@ defmodule Text.WordCloud.Layout do
   * `:max_spiral_radius` — cap on spiral radius (pixels) before
     declaring "no fit". Default `max(width, height)`.
 
+  At most #{@max_spiral_samples} positions are tried for each term: when
+  `:spiral_step` is smaller than the spiral radius divided by that, the
+  step is widened to it. Unknown options, and options with an invalid
+  value, are ignored and the default applies; a `:font_metrics`
+  callback that does not return two non-negative numbers gets the
+  default metrics for that term.
+
   ### Returns
 
   * A list of placement maps with `x`, `y`, `width`, `height`,
     `font_size`, and `rotation` filled in. Sorted in placement order
-    (highest weight first). Terms that did not fit are omitted.
+    (highest weight first). Terms that did not fit are omitted, as are
+    entries that are not term maps with a valid string `:term` and a
+    `:weight` in `0.0..1.0`. `[]` when `terms` is not a list.
 
   ### Examples
 
@@ -126,19 +139,25 @@ defmodule Text.WordCloud.Layout do
   """
   @spec layout([term_entry()], keyword()) :: [placement()]
   def layout(terms, options \\ []) do
-    width = Keyword.get(options, :width, 800)
-    height = Keyword.get(options, :height, 600)
-    {min_fs, max_fs} = Keyword.get(options, :font_size_range, {12, 96})
-    rotations = Keyword.get(options, :rotations, [0])
-    padding = Keyword.get(options, :padding, 2)
-    metrics = Keyword.get(options, :font_metrics, &default_metrics/2)
-    spiral_step = Keyword.get(options, :spiral_step, 0.1)
-    max_radius = Keyword.get(options, :max_spiral_radius, max(width, height))
+    options = Text.Options.keyword(options)
+    width = Text.Options.get(options, :width, 800, &positive_number?/1)
+    height = Text.Options.get(options, :height, 600, &positive_number?/1)
+    {min_fs, max_fs} = Text.Options.get(options, :font_size_range, {12, 96}, &font_size_range?/1)
+    rotations = Text.Options.get(options, :rotations, [0], &rotations?/1)
+    padding = Text.Options.get(options, :padding, 2, &non_negative_number?/1)
+    metrics = Text.Options.get(options, :font_metrics, &default_metrics/2, &is_function(&1, 2))
+    spiral_step = Text.Options.get(options, :spiral_step, 0.1, &positive_number?/1)
+
+    max_radius =
+      Text.Options.get(options, :max_spiral_radius, max(width, height), &positive_number?/1)
 
     centre_x = width / 2
     centre_y = height / 2
 
-    sorted = Enum.sort_by(terms, &(-&1.weight))
+    sorted =
+      terms
+      |> Text.WordCloud.Tokens.term_entries()
+      |> Enum.sort_by(&(-&1.weight))
 
     canvas = %{
       padding: padding,
@@ -146,14 +165,14 @@ defmodule Text.WordCloud.Layout do
       cy: centre_y,
       width: width,
       height: height,
-      spiral_step: spiral_step,
+      spiral_step: max(spiral_step, max_radius / @max_spiral_samples),
       max_radius: max_radius
     }
 
     {placed, _boxes} =
       Enum.reduce(sorted, {[], []}, fn term, {placed_acc, boxes_acc} ->
         font_size = font_size_for(term.weight, min_fs, max_fs)
-        {raw_w, raw_h} = metrics.(term.term, font_size)
+        {raw_w, raw_h} = term_metrics(metrics, term.term, font_size)
         rotation_pick = build_rotation_picker(term, rotations)
 
         case find_position(raw_w, raw_h, boxes_acc, canvas, rotation_pick) do
@@ -180,6 +199,45 @@ defmodule Text.WordCloud.Layout do
       end)
 
     Enum.reverse(placed)
+  end
+
+  defp positive_number?(value) do
+    is_number(value) and value > 0
+  end
+
+  defp non_negative_number?(value) do
+    is_number(value) and value >= 0
+  end
+
+  defp font_size_range?({min, max}) do
+    non_negative_number?(min) and is_number(max) and max >= min
+  end
+
+  defp font_size_range?(_range) do
+    false
+  end
+
+  defp rotations?(rotations) when rotations in [:radial, :spiral] do
+    true
+  end
+
+  defp rotations?([_ | _] = rotations) do
+    Enum.all?(rotations, &is_number/1)
+  end
+
+  defp rotations?(_rotations) do
+    false
+  end
+
+  defp term_metrics(metrics, term, font_size) do
+    case metrics.(term, font_size) do
+      {width, height} = size
+      when is_number(width) and is_number(height) and width >= 0 and height >= 0 ->
+        size
+
+      _other ->
+        default_metrics(term, font_size)
+    end
   end
 
   # ---- font sizing -----------------------------------------------------

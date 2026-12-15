@@ -196,7 +196,7 @@ Text.WordCloud.terms(text, scoring: :frequency, language: :en, stem: true)
 * **Proper nouns** can occasionally get mangled (`Vogons` is fine but coverage isn't perfect).
 * **CJK languages** don't have inflection in the morphological sense.
 
-`:stem` requires the optional `:text_stemmer` dependency. Without it, passing `stem: true` raises with installation instructions.
+`:stem` requires the optional `:text_stemmer` dependency. Without it, passing `stem: true` raises with installation instructions. With it, `:stem` is ignored when neither `:language` nor `:stem_language` names a language the stemmer supports.
 
 The bucketing language defaults to the resolved `:language`. Override with `:stem_language` for mixed-language corpora where you want only one language consolidated:
 

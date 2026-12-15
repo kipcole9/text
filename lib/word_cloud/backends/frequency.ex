@@ -21,7 +21,8 @@ defmodule Text.WordCloud.Backends.Frequency do
 
   @impl true
   def score(input, options) do
-    {min_n, max_n} = Keyword.get(options, :ngram_range, {1, 1})
+    options = Tokens.options(options, {1, 1})
+    {min_n, max_n} = Keyword.fetch!(options, :ngram_range)
 
     %{sentences: sentences} = Tokens.prepare(input, options)
 

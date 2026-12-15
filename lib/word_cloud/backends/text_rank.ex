@@ -55,11 +55,14 @@ defmodule Text.WordCloud.Backends.TextRank do
 
   @impl true
   def score(input, options) do
-    {min_n, max_n} = Keyword.get(options, :ngram_range, {1, 3})
-    window = Keyword.get(options, :window_size, @default_window)
-    damping = Keyword.get(options, :damping, @default_damping)
-    tolerance = Keyword.get(options, :tolerance, @default_tolerance)
-    max_iter = Keyword.get(options, :max_iterations, @default_max_iter)
+    options = Tokens.options(options, {1, 3})
+    {min_n, max_n} = Keyword.fetch!(options, :ngram_range)
+    window = Text.Options.get(options, :window_size, @default_window, &window?/1)
+    damping = Text.Options.get(options, :damping, @default_damping, &damping?/1)
+    tolerance = Text.Options.get(options, :tolerance, @default_tolerance, &tolerance?/1)
+
+    max_iter =
+      Text.Options.get(options, :max_iterations, @default_max_iter, &max_iterations?/1)
 
     %{sentences: sentences} = Tokens.prepare(input, options)
 
@@ -91,15 +94,30 @@ defmodule Text.WordCloud.Backends.TextRank do
   # two distinct tokens within `window` of each other in any sentence
   # contributes `1` to that pair's weight (we don't double-count
   # multiple co-occurrences within the same window — standard TextRank).
+  defp window?(window) do
+    is_integer(window) and window >= 1
+  end
+
+  defp damping?(damping) do
+    is_number(damping) and damping >= 0 and damping <= 1
+  end
+
+  defp tolerance?(tolerance) do
+    is_number(tolerance) and tolerance > 0
+  end
+
+  defp max_iterations?(max_iterations) do
+    is_integer(max_iterations) and max_iterations >= 0
+  end
+
   defp build_graph(sentences, window) do
     Enum.reduce(sentences, %{}, fn sentence, acc ->
+      # Each chunk is a token followed by the (up to) `window` tokens
+      # after it.
       sentence
-      |> Enum.with_index()
-      |> Enum.reduce(acc, fn {token, position}, acc2 ->
-        sentence
-        |> Enum.drop(position + 1)
-        |> Enum.take(window)
-        |> Enum.reduce(acc2, fn other, acc3 ->
+      |> Enum.chunk_every(window + 1, 1)
+      |> Enum.reduce(acc, fn [token | following], acc2 ->
+        Enum.reduce(following, acc2, fn other, acc3 ->
           if other == token, do: acc3, else: add_edge(acc3, token, other)
         end)
       end)

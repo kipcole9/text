@@ -52,6 +52,7 @@ defmodule Text.WordCloud.Backends.YAKE do
   @behaviour Text.WordCloud.Backend
 
   alias Text.Segment
+  alias Text.WordCloud.Tokens
 
   # Compose a YAKE single-word score from the five normalised features.
   # The published formula:
@@ -63,13 +64,14 @@ defmodule Text.WordCloud.Backends.YAKE do
   # a stopword's individual score is still computable.
   @impl true
   def score(input, options) do
-    {min_n, max_n} = Keyword.get(options, :ngram_range, {1, 3})
-    window = Keyword.get(options, :window_size, 1)
-    case_fold? = Keyword.get(options, :case_fold, true)
-    locale = Keyword.get(options, :locale)
-    stopwords = resolve_stopwords(options)
+    options = Tokens.options(options, {1, 3})
+    {min_n, max_n} = Keyword.fetch!(options, :ngram_range)
+    window = Text.Options.get(options, :window_size, 1, &positive_integer?/1)
+    case_fold? = Keyword.fetch!(options, :case_fold)
+    locale = Keyword.fetch!(options, :locale)
+    stopwords = Tokens.stopword_set(options)
 
-    sentences = tokenise_sentences(input, locale)
+    sentences = tokenise_sentences(Tokens.documents(input), locale)
 
     # Pre-fold for analysis. The case-fold flag controls the *output*
     # surface form; YAKE's casing feature is computed against the
@@ -86,12 +88,13 @@ defmodule Text.WordCloud.Backends.YAKE do
     |> finalise(case_fold?, sentences, folded_sentences)
   end
 
+  defp positive_integer?(value) do
+    is_integer(value) and value >= 1
+  end
+
   # ---- tokenisation ----------------------------------------------------
 
-  defp tokenise_sentences(input, locale) when is_binary(input),
-    do: tokenise_sentences([input], locale)
-
-  defp tokenise_sentences(documents, locale) when is_list(documents) do
+  defp tokenise_sentences(documents, locale) do
     documents
     |> Enum.flat_map(&split_sentences(&1, locale))
     |> Enum.map(&split_words(&1, locale))
@@ -109,36 +112,6 @@ defmodule Text.WordCloud.Backends.YAKE do
 
   defp split_words(text, nil), do: Segment.words(text)
   defp split_words(text, locale), do: Segment.words(text, locale: locale)
-
-  defp resolve_stopwords(options) do
-    case Keyword.get(options, :stopwords, :auto) do
-      :none -> MapSet.new()
-      :auto -> auto_stopwords(options)
-      {:extend, extras} -> extend_stopwords(options, extras)
-      %MapSet{} = set -> set
-      list when is_list(list) -> MapSet.new(list)
-    end
-  end
-
-  defp auto_stopwords(options) do
-    language = Keyword.get(options, :language)
-
-    if language && Text.Stopwords.available?(language) do
-      Text.Stopwords.for(language)
-    else
-      MapSet.new()
-    end
-  end
-
-  defp extend_stopwords(options, extras) do
-    language = Keyword.get(options, :language)
-
-    if language && Text.Stopwords.available?(language) do
-      Text.Stopwords.extend(language, extras)
-    else
-      MapSet.new(extras)
-    end
-  end
 
   # ---- per-word statistics --------------------------------------------
 
@@ -158,13 +131,19 @@ defmodule Text.WordCloud.Backends.YAKE do
     end)
   end
 
+  # The sentence's words are held in tuples so that each word's cased
+  # form and neighbours are reached in constant time.
   defp walk_sentence(cased, folded, sentence_index, acc) do
+    cased_tuple = List.to_tuple(cased)
+    folded_tuple = List.to_tuple(folded)
+    last = tuple_size(folded_tuple) - 1
+
     folded
     |> Enum.with_index()
     |> Enum.reduce(acc, fn {word, position_in_sentence}, acc2 ->
-      cased_word = Enum.at(cased, position_in_sentence)
-      left = if position_in_sentence > 0, do: Enum.at(folded, position_in_sentence - 1), else: nil
-      right = Enum.at(folded, position_in_sentence + 1)
+      cased_word = elem(cased_tuple, position_in_sentence)
+      left = neighbour(folded_tuple, position_in_sentence - 1, last)
+      right = neighbour(folded_tuple, position_in_sentence + 1, last)
 
       acc2
       |> Map.update(
@@ -173,6 +152,14 @@ defmodule Text.WordCloud.Backends.YAKE do
         &update_word_stats(&1, cased_word, sentence_index, position_in_sentence, left, right)
       )
     end)
+  end
+
+  defp neighbour(tuple, position, last) when position >= 0 and position <= last do
+    elem(tuple, position)
+  end
+
+  defp neighbour(_tuple, _position, _last) do
+    nil
   end
 
   defp new_word_stats(cased, sentence_index, position, left, right) do

@@ -94,7 +94,15 @@ defmodule Text.Embedding do
 
   * `{:ok, %Text.Embedding{}}` on success.
 
-  * `{:error, reason}` if the file is missing or malformed.
+  * `{:error, reason}` if the file is missing or malformed: a file
+    error such as `:enoent`, `:malformed_header` (the header is not
+    two integers with a dimension of at least `1`), `:empty` (no
+    vector was read), or `:invalid_path` when `path` is not a string
+    or charlist.
+
+  Lines whose token is not valid UTF-8, or that do not hold `dim`
+  numbers, are skipped. Unknown options, and options with an invalid
+  value, are ignored and the default applies.
 
   ### Examples
 
@@ -111,12 +119,14 @@ defmodule Text.Embedding do
   """
   @spec load(Path.t(), keyword()) :: {:ok, t()} | {:error, term()}
   def load(path, options \\ []) do
+    options = Text.Options.keyword(options)
     filter = options |> Keyword.get(:filter, nil) |> normalise_filter()
-    max_tokens = Keyword.get(options, :max_tokens, :infinity)
+    max_tokens = Text.Options.get(options, :max_tokens, :infinity, &max_tokens?/1)
 
-    with {:ok, file} <- File.open(path, [:read, :utf8]) do
+    with {:ok, path} <- valid_path(path),
+         {:ok, file} <- File.open(path, [:read, :binary, :read_ahead]) do
       try do
-        header = IO.read(file, :line)
+        header = IO.binread(file, :line)
 
         case parse_header(header) do
           {:ok, _declared_n, dim} ->
@@ -146,7 +156,8 @@ defmodule Text.Embedding do
 
   * An `Nx.Tensor` of shape `{dim}` for a token in the vocabulary.
 
-  * `nil` if the token is not in the vocabulary.
+  * `nil` if the token is not in the vocabulary, or `embeddings` is
+    not a `t:Text.Embedding.t/0`.
 
   ### Examples
 
@@ -158,14 +169,18 @@ defmodule Text.Embedding do
 
   """
   @spec vector(t(), String.t()) :: Nx.Tensor.t() | nil
-  def vector(%__MODULE__{} = embeddings, token) when is_binary(token) do
+  def vector(%__MODULE__{} = embeddings, token) do
     case Map.fetch(embeddings.vocab, token) do
       {:ok, idx} ->
-        Nx.slice_along_axis(embeddings.vectors, idx, 1, axis: 0) |> Nx.squeeze(axes: [0])
+        row(embeddings.vectors, idx)
 
       :error ->
         nil
     end
+  end
+
+  def vector(_embeddings, _token) do
+    nil
   end
 
   @doc """
@@ -181,7 +196,8 @@ defmodule Text.Embedding do
 
   * A float in `[-1.0, +1.0]`.
 
-  * `nil` if either token is missing from the vocabulary.
+  * `nil` if either token is missing from the vocabulary, or
+    `embeddings` is not a `t:Text.Embedding.t/0`.
 
   ### Examples
 
@@ -192,7 +208,7 @@ defmodule Text.Embedding do
 
   """
   @spec similarity(t(), String.t(), String.t()) :: float() | nil
-  def similarity(%__MODULE__{} = embeddings, a, b) when is_binary(a) and is_binary(b) do
+  def similarity(%__MODULE__{} = embeddings, a, b) do
     case token_indices(embeddings, [a, b]) do
       {:ok, [index_a, index_b]} ->
         embeddings.norms
@@ -203,6 +219,10 @@ defmodule Text.Embedding do
       :error ->
         nil
     end
+  end
+
+  def similarity(_embeddings, _a, _b) do
+    nil
   end
 
   @doc """
@@ -216,12 +236,14 @@ defmodule Text.Embedding do
 
   ### Options
 
-  * `:k` — number of neighbours to return. Defaults to `10`.
+  * `:k` — number of neighbours to return, a non-negative integer.
+    Defaults to `10`; an invalid value takes the default.
 
   ### Returns
 
   * A list of `{token, similarity}` pairs sorted by similarity
-    descending. Returns `[]` if the token is not in the vocabulary.
+    descending. Returns `[]` if the token is not in the vocabulary,
+    or `embeddings` is not a `t:Text.Embedding.t/0`.
 
   ### Examples
 
@@ -230,19 +252,22 @@ defmodule Text.Embedding do
 
   """
   @spec nearest(t(), String.t(), keyword()) :: [{String.t(), float()}]
-  def nearest(%__MODULE__{} = embeddings, token, options \\ []) when is_binary(token) do
-    k = Keyword.get(options, :k, 10)
+  def nearest(embeddings, token, options \\ [])
+
+  def nearest(%__MODULE__{} = embeddings, token, options) do
+    k = neighbour_count(options, 10)
 
     case Map.fetch(embeddings.vocab, token) do
       :error ->
         []
 
       {:ok, idx} ->
-        query =
-          embeddings.norms |> Nx.slice_along_axis(idx, 1, axis: 0) |> Nx.squeeze(axes: [0])
-
-        top_k_against(embeddings, query, k, [idx])
+        top_k_against(embeddings, row(embeddings.norms, idx), k, [idx])
     end
+  end
+
+  def nearest(_embeddings, _token, _options) do
+    []
   end
 
   @doc """
@@ -261,12 +286,14 @@ defmodule Text.Embedding do
 
   ### Options
 
-  * `:k` — number of candidates to return. Defaults to `1`.
+  * `:k` — number of candidates to return, a non-negative integer.
+    Defaults to `1`; an invalid value takes the default.
 
   ### Returns
 
   * A list of `{token, similarity}` pairs sorted by similarity
-    descending.
+    descending. `[]` when `embeddings` is not a
+    `t:Text.Embedding.t/0`.
 
   ### Examples
 
@@ -276,8 +303,10 @@ defmodule Text.Embedding do
   """
   @spec analogy(t(), String.t(), String.t(), String.t(), keyword()) ::
           [{String.t(), float()}]
-  def analogy(%__MODULE__{} = embeddings, a, b, c, options \\ []) do
-    k = Keyword.get(options, :k, 1)
+  def analogy(embeddings, a, b, c, options \\ [])
+
+  def analogy(%__MODULE__{} = embeddings, a, b, c, options) do
+    k = neighbour_count(options, 1)
 
     case token_indices(embeddings, [a, b, c]) do
       {:ok, [index_a, index_b, index_c] = indices} ->
@@ -295,6 +324,10 @@ defmodule Text.Embedding do
     end
   end
 
+  def analogy(_embeddings, _a, _b, _c, _options) do
+    []
+  end
+
   @doc """
   Returns the size of the loaded vocabulary.
 
@@ -305,6 +338,7 @@ defmodule Text.Embedding do
   ### Returns
 
   * A non-negative integer — the number of tokens in the vocabulary.
+    `0` when `embeddings` is not a `t:Text.Embedding.t/0`.
 
   ### Examples
 
@@ -315,7 +349,13 @@ defmodule Text.Embedding do
 
   """
   @spec size(t()) :: non_neg_integer()
-  def size(%__MODULE__{n: n}), do: n
+  def size(%__MODULE__{n: n}) when is_integer(n) do
+    n
+  end
+
+  def size(_embeddings) do
+    0
+  end
 
   # ---- internal: file parsing -------------------------------------------
 
@@ -336,7 +376,7 @@ defmodule Text.Embedding do
 
   defp parse_header(_), do: :error
 
-  defp header_sizes({n, ""}, {dim, ""}) do
+  defp header_sizes({n, ""}, {dim, ""}) when n >= 0 and dim >= 1 do
     {:ok, n, dim}
   end
 
@@ -345,8 +385,8 @@ defmodule Text.Embedding do
   end
 
   defp read_vectors(file, dim, filter, max_tokens) do
-    Stream.repeatedly(fn -> IO.read(file, :line) end)
-    |> Stream.take_while(fn line -> line != :eof and line != "" end)
+    Stream.repeatedly(fn -> IO.binread(file, :line) end)
+    |> Stream.take_while(&non_empty_binary?/1)
     |> Stream.flat_map(fn line ->
       case parse_vector_line(line, dim) do
         {:ok, token, vector} -> [{token, vector}]
@@ -358,8 +398,17 @@ defmodule Text.Embedding do
     |> Enum.unzip()
   end
 
-  defp take_or_all(stream, :infinity), do: stream
-  defp take_or_all(stream, n) when is_integer(n) and n >= 0, do: Stream.take(stream, n)
+  defp non_empty_binary?(line) do
+    is_binary(line) and line != ""
+  end
+
+  defp take_or_all(stream, :infinity) do
+    stream
+  end
+
+  defp take_or_all(stream, n) do
+    Stream.take(stream, n)
+  end
 
   defp parse_vector_line(line, dim) do
     parts =
@@ -369,10 +418,18 @@ defmodule Text.Embedding do
 
     case parts do
       [token | values] when length(values) == dim ->
-        parse_floats(values, token, [])
+        parse_token_floats(values, token)
 
       _ ->
         :error
+    end
+  end
+
+  defp parse_token_floats(values, token) do
+    if String.valid?(token) do
+      parse_floats(values, token, [])
+    else
+      :error
     end
   end
 
@@ -425,9 +482,65 @@ defmodule Text.Embedding do
      }}
   end
 
-  defp normalise_filter(nil), do: nil
-  defp normalise_filter(%MapSet{} = set), do: set
-  defp normalise_filter(list) when is_list(list), do: MapSet.new(list)
+  defp normalise_filter(%MapSet{} = set) do
+    set
+  end
+
+  defp normalise_filter(list) when is_list(list) do
+    list
+    |> Text.Options.strings()
+    |> MapSet.new()
+  end
+
+  defp normalise_filter(_filter) do
+    nil
+  end
+
+  defp max_tokens?(max_tokens) do
+    max_tokens == :infinity or (is_integer(max_tokens) and max_tokens >= 0)
+  end
+
+  defp valid_path(path) when is_binary(path) do
+    if String.valid?(path) do
+      {:ok, path}
+    else
+      {:error, :invalid_path}
+    end
+  end
+
+  defp valid_path(path) when is_list(path) do
+    if charlist?(path) do
+      {:ok, List.to_string(path)}
+    else
+      {:error, :invalid_path}
+    end
+  end
+
+  defp valid_path(_path) do
+    {:error, :invalid_path}
+  end
+
+  defp charlist?([]) do
+    true
+  end
+
+  defp charlist?([char | rest]) when is_integer(char) and char in 0..0x10FFFF do
+    charlist?(rest)
+  end
+
+  defp charlist?(_other) do
+    false
+  end
+
+  defp neighbour_count(options, default) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.get(:k, default, &non_negative_integer?/1)
+  end
+
+  defp non_negative_integer?(value) do
+    is_integer(value) and value >= 0
+  end
 
   # ---- internal: similarity helpers -------------------------------------
 

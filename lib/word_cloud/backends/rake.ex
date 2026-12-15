@@ -41,15 +41,17 @@ defmodule Text.WordCloud.Backends.RAKE do
   @behaviour Text.WordCloud.Backend
 
   alias Text.Segment
+  alias Text.WordCloud.Tokens
 
   @impl true
   def score(input, options) do
-    {min_n, max_n} = Keyword.get(options, :ngram_range, {1, 3})
-    case_fold? = Keyword.get(options, :case_fold, true)
-    locale = Keyword.get(options, :locale)
-    stopwords = resolve_stopwords(options)
+    options = Tokens.options(options, {1, 3})
+    {min_n, max_n} = Keyword.fetch!(options, :ngram_range)
+    case_fold? = Keyword.fetch!(options, :case_fold)
+    locale = Keyword.fetch!(options, :locale)
+    stopwords = Tokens.stopword_set(options)
 
-    sentences = tokenise_sentences(input, locale)
+    sentences = tokenise_sentences(Tokens.documents(input), locale)
 
     folded_sentences =
       sentences
@@ -78,10 +80,7 @@ defmodule Text.WordCloud.Backends.RAKE do
 
   # ---- tokenisation ----------------------------------------------------
 
-  defp tokenise_sentences(input, locale) when is_binary(input),
-    do: tokenise_sentences([input], locale)
-
-  defp tokenise_sentences(documents, locale) when is_list(documents) do
+  defp tokenise_sentences(documents, locale) do
     documents
     |> Enum.flat_map(fn text ->
       text
@@ -114,36 +113,6 @@ defmodule Text.WordCloud.Backends.RAKE do
   # match because they're embedded in alphabetic tokens by UAX #29.
   defp punctuation?(token) do
     Regex.match?(~r/^[\p{P}\p{S}]+$/u, token)
-  end
-
-  defp resolve_stopwords(options) do
-    case Keyword.get(options, :stopwords, :auto) do
-      :none -> MapSet.new()
-      :auto -> auto_stopwords(options)
-      {:extend, extras} -> extend_stopwords(options, extras)
-      %MapSet{} = set -> set
-      list when is_list(list) -> MapSet.new(list)
-    end
-  end
-
-  defp auto_stopwords(options) do
-    language = Keyword.get(options, :language)
-
-    if language && Text.Stopwords.available?(language) do
-      Text.Stopwords.for(language)
-    else
-      MapSet.new()
-    end
-  end
-
-  defp extend_stopwords(options, extras) do
-    language = Keyword.get(options, :language)
-
-    if language && Text.Stopwords.available?(language) do
-      Text.Stopwords.extend(language, extras)
-    else
-      MapSet.new(extras)
-    end
   end
 
   # ---- candidate phrases -----------------------------------------------

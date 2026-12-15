@@ -82,8 +82,9 @@ defmodule Text.WordCloud.Backends.KeyBERT do
 
     @impl true
     def score(input, options) do
-      {min_n, max_n} = Keyword.get(options, :ngram_range, {1, 3})
-      pool_size = Keyword.get(options, :candidate_pool_size, @default_pool)
+      options = Tokens.options(options, {1, 3})
+      {min_n, max_n} = Keyword.fetch!(options, :ngram_range)
+      pool_size = Text.Options.get(options, :candidate_pool_size, @default_pool, &pool_size?/1)
 
       %{sentences: sentences} = Tokens.prepare(input, options)
 
@@ -180,8 +181,15 @@ defmodule Text.WordCloud.Backends.KeyBERT do
       if denom == 0.0, do: 0.0, else: dot / denom
     end
 
-    defp input_text(text) when is_binary(text), do: text
-    defp input_text([_ | _] = docs), do: Enum.join(docs, "\n")
+    defp input_text(input) do
+      input
+      |> Tokens.documents()
+      |> Enum.join("\n")
+    end
+
+    defp pool_size?(pool_size) do
+      is_integer(pool_size) and pool_size >= 1
+    end
 
     @doc """
     Drops the cached `Nx.Serving` for the given KeyBERT model.

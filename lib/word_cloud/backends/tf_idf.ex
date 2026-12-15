@@ -50,8 +50,9 @@ defmodule Text.WordCloud.Backends.TFIDF do
 
   @impl true
   def score(input, options) do
-    {min_n, max_n} = Keyword.get(options, :ngram_range, {1, 1})
-    reference = Keyword.get(options, :reference_corpus)
+    options = Tokens.options(options, {1, 1})
+    {min_n, max_n} = Keyword.fetch!(options, :ngram_range)
+    reference = reference_corpus(Keyword.get(options, :reference_corpus))
 
     %{sentences: sentences} = Tokens.prepare(input, options)
 
@@ -71,6 +72,25 @@ defmodule Text.WordCloud.Backends.TFIDF do
 
   # ---- IDF resolution -------------------------------------------------
 
+  # A map keeps its numeric entries; a list keeps its valid strings.
+  # An empty or invalid corpus is treated as no corpus.
+  defp reference_corpus(map) when is_map(map) and not is_struct(map) do
+    map
+    |> Enum.filter(fn {_term, idf} -> is_number(idf) end)
+    |> Map.new()
+  end
+
+  defp reference_corpus(list) when is_list(list) do
+    case Text.Options.strings(list) do
+      [] -> nil
+      documents -> documents
+    end
+  end
+
+  defp reference_corpus(_reference) do
+    nil
+  end
+
   defp resolve_idf(nil, _options, _min_n, _max_n) do
     IO.warn(
       "Text.WordCloud.Backends.TFIDF: no :reference_corpus provided. " <>
@@ -88,7 +108,6 @@ defmodule Text.WordCloud.Backends.TFIDF do
     # are consistent. Each doc contributes a *set* of unique terms
     # (n-grams), not a multiset, since IDF only cares about presence.
     n_docs = length(documents)
-    if n_docs == 0, do: raise(ArgumentError, "Reference corpus is empty")
 
     df =
       Enum.reduce(documents, %{}, fn doc, acc ->

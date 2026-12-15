@@ -104,7 +104,15 @@ defmodule Text.WordCloud do
   ### Returns
 
   * A list of `%{term, weight, count, kind}` maps sorted by `:weight`
-    descending. The top entry has `weight: 1.0`.
+    descending. The top entry has `weight: 1.0`. `[]` when `text` is
+    neither a valid UTF-8 string nor a list; list elements that are
+    not valid UTF-8 strings are ignored.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies. `:stem` without a `:language` or
+  `:stem_language` that `Text.Stemmer` supports is ignored; `:stem`
+  without the `:text_stemmer` dependency raises `ArgumentError`, as
+  `:key_bert` without `:bumblebee` does.
 
   ### Examples
 
@@ -116,7 +124,7 @@ defmodule Text.WordCloud do
   """
   @spec terms(String.t() | [String.t()], keyword()) :: [term_entry()]
   def terms(text, options \\ []) do
-    options = resolve_options(text, options)
+    options = resolve_options(text, Text.Options.keyword(options))
     backend = resolve_backend(Keyword.fetch!(options, :scoring))
 
     text
@@ -157,7 +165,12 @@ defmodule Text.WordCloud do
 
   * A list of `%{text, size, weight, count, kind}` maps sorted by
     `:size` descending. The `:text` and `:size` keys are what d3-cloud
-    consumes; the rest are passed through for callbacks.
+    consumes; the rest are passed through for callbacks. `[]` when
+    `terms` is not a list; entries that are not term maps with a
+    string `:term` and a `:weight` in `0.0..1.0` are dropped.
+
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
 
   ### Examples
 
@@ -181,15 +194,25 @@ defmodule Text.WordCloud do
             kind: :word | :phrase
           }
         ]
-  def to_d3_cloud(terms, options \\ []) when is_list(terms) do
-    {min_fs, max_fs} = Keyword.get(options, :font_size_range, {12, 96})
-    scale = Keyword.get(options, :scale, :linear)
+  def to_d3_cloud(terms, options \\ []) do
+    options = Text.Options.keyword(options)
+    {min_fs, max_fs} = Text.Options.get(options, :font_size_range, {12, 96}, &font_size_range?/1)
+    scale = Text.Options.get(options, :scale, :linear, [:linear, :sqrt])
 
     terms
+    |> Text.WordCloud.Tokens.term_entries()
     |> Enum.map(fn %{term: t, weight: w, count: c, kind: k} ->
       %{text: t, size: size_for(w, min_fs, max_fs, scale), weight: w, count: c, kind: k}
     end)
     |> Enum.sort_by(& &1.size, :desc)
+  end
+
+  defp font_size_range?({min, max}) do
+    is_number(min) and is_number(max) and min >= 0 and max >= min
+  end
+
+  defp font_size_range?(_range) do
+    false
   end
 
   defp size_for(weight, min_fs, max_fs, :linear)
@@ -206,14 +229,25 @@ defmodule Text.WordCloud do
 
   defp resolve_options(text, options) do
     options
-    |> Keyword.put_new(:scoring, :yake)
-    |> Keyword.put_new(:max_terms, 100)
-    |> Keyword.put_new(:min_count, 1)
-    |> Keyword.put_new(:case_fold, true)
-    |> Keyword.put_new(:include, :all)
-    |> Keyword.put_new(:stopwords, :auto)
+    |> Keyword.merge(
+      scoring: Text.Options.get(options, :scoring, :yake, &scoring?/1),
+      max_terms: Text.Options.get(options, :max_terms, 100, &non_negative_integer?/1),
+      min_count: Text.Options.get(options, :min_count, 1, &non_negative_integer?/1),
+      include: Text.Options.get(options, :include, :all, [:all, :words, :phrases]),
+      stem: Text.Options.boolean(options, :stem, false)
+    )
     |> resolve_language(text)
     |> resolve_ngram_range()
+  end
+
+  defp scoring?(scoring) do
+    Map.has_key?(@builtin_backends, scoring) or
+      (is_atom(scoring) and Code.ensure_loaded?(scoring) and
+         function_exported?(scoring, :score, 2))
+  end
+
+  defp non_negative_integer?(value) do
+    is_integer(value) and value >= 0
   end
 
   defp resolve_language(options, text) do
@@ -233,16 +267,22 @@ defmodule Text.WordCloud do
   # first non-empty document as the detection input — long enough to
   # be representative, short enough that the classifier runs in well
   # under a millisecond.
-  defp detect_language(text, model) when is_binary(text), do: detect_language([text], model)
+  defp detect_language(text, model) do
+    text
+    |> Text.WordCloud.Tokens.documents()
+    |> detect_first(model)
+  end
 
-  defp detect_language([head | _], model) when is_binary(head) do
+  defp detect_first([head | _], %Text.Language.Classifier.Fasttext.Model{} = model) do
     case Text.Language.Classifier.Fasttext.detect(head, model) do
       {:ok, detection} -> Text.Language.normalize(detection.language)
       _ -> nil
     end
   end
 
-  defp detect_language(_, _), do: nil
+  defp detect_first(_documents, _model) do
+    nil
+  end
 
   # Per-backend default n-gram range. YAKE & RAKE & TextRank are
   # phrase-aware out of the box and benefit from the {1, 3} default;
@@ -250,37 +290,23 @@ defmodule Text.WordCloud do
   # spurious reasons), and TF-IDF on phrases needs reference corpora
   # large enough for phrases to recur — neither is the common case.
   defp resolve_ngram_range(options) do
-    case Keyword.get(options, :ngram_range) do
-      nil ->
-        default =
-          case Keyword.fetch!(options, :scoring) do
-            :frequency -> {1, 1}
-            :tf_idf -> {1, 1}
-            _ -> {1, 3}
-          end
+    default =
+      case Keyword.fetch!(options, :scoring) do
+        :frequency -> {1, 1}
+        :tf_idf -> {1, 1}
+        _ -> {1, 3}
+      end
 
-        Keyword.put(options, :ngram_range, default)
+    range =
+      Text.Options.get(options, :ngram_range, default, &Text.WordCloud.Tokens.ngram_range?/1)
 
-      {min, max} when is_integer(min) and is_integer(max) and min >= 1 and max >= min ->
-        options
-    end
+    Keyword.put(options, :ngram_range, range)
   end
 
-  defp resolve_backend(scoring) when is_atom(scoring) do
-    case Map.fetch(@builtin_backends, scoring) do
-      {:ok, module} ->
-        module
-
-      :error ->
-        if function_exported?(scoring, :score, 2) do
-          scoring
-        else
-          raise ArgumentError,
-                "unknown :scoring backend #{inspect(scoring)}. " <>
-                  "Built-ins: #{inspect(Map.keys(@builtin_backends))}, or pass " <>
-                  "a module implementing Text.WordCloud.Backend."
-        end
-    end
+  # `scoring?/1` has already checked that a module that is not a
+  # built-in exports `score/2`.
+  defp resolve_backend(scoring) do
+    Map.get(@builtin_backends, scoring, scoring)
   end
 
   # ---- stemming bucketing ---------------------------------------------
@@ -291,10 +317,15 @@ defmodule Text.WordCloud do
   @compile {:no_warn_undefined, [Text.Stemmer]}
 
   defp maybe_bucket_by_stem(scored, options) do
-    case Keyword.get(options, :stem, false) do
-      true -> bucket_by_stem(scored, resolve_stem_language!(options))
-      _ -> scored
+    if Keyword.fetch!(options, :stem) do
+      bucket_by_stem(scored, resolve_stem_language!(options))
+    else
+      scored
     end
+  end
+
+  defp bucket_by_stem(scored, nil) do
+    scored
   end
 
   # Group every candidate by the joined-stem-tuple of its tokens.
@@ -324,9 +355,10 @@ defmodule Text.WordCloud do
     |> Enum.map_join("", &Text.Stemmer.stem(&1, language))
   end
 
-  # `:stem_language` falls back to `:language`. We require Text.Stemmer
-  # to be loaded and the language to be supported; raise loudly if
-  # either fails so users discover the misconfiguration immediately.
+  # `:stem_language` falls back to `:language`. A missing `Text.Stemmer`
+  # is a missing dependency, not invalid input, so it still raises; a
+  # language the stemmer does not support returns `nil` and the terms
+  # are not bucketed.
   defp resolve_stem_language!(options) do
     if not Code.ensure_loaded?(Text.Stemmer) do
       raise ArgumentError,
@@ -334,23 +366,26 @@ defmodule Text.WordCloud do
               "Add `{:text_stemmer, \"~> 0.1\"}` to your mix.exs."
     end
 
-    language = Keyword.get(options, :stem_language) || Keyword.get(options, :language)
+    stem_language =
+      options
+      |> Keyword.get(:stem_language)
+      |> normalise_language()
 
-    case language do
-      nil ->
-        raise ArgumentError,
-              ":stem requires a :language or :stem_language. Without it, " <>
-                "the orchestrator can't choose a Snowball algorithm."
+    language = stem_language || Keyword.fetch!(options, :language)
 
-      atom when is_atom(atom) ->
-        if atom in Text.Stemmer.supported_languages() do
-          atom
-        else
-          raise ArgumentError,
-                "Text.Stemmer does not support language #{inspect(atom)}. " <>
-                  "Supported: #{inspect(Text.Stemmer.supported_languages())}."
-        end
+    if language in Text.Stemmer.supported_languages() do
+      language
+    else
+      nil
     end
+  end
+
+  defp normalise_language(nil) do
+    nil
+  end
+
+  defp normalise_language(language) do
+    Text.Language.normalize(language)
   end
 
   # ---- finalisation ----------------------------------------------------

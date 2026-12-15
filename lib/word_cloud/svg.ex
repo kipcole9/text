@@ -60,7 +60,12 @@ defmodule Text.WordCloud.SVG do
 
   # `Color` is an optional dependency; `normalise_color/1` only calls
   # `Color.to_hex/1` after a runtime `Code.ensure_loaded?(Color)` check.
-  @compile {:no_warn_undefined, [Color, Color.Palette.Tonal, Color.Palette.Theme]}
+  @compile {:no_warn_undefined, [Color, Color.SRGB, Color.Palette.Tonal, Color.Palette.Theme]}
+
+  @default_fill "#1f2937"
+  @strategies [:by_weight, :by_index, :by_hash]
+  @directions [:ascending, :descending]
+  @hex_color ~r/\A#(?:[[:xdigit:]]{3,4}|[[:xdigit:]]{6}|[[:xdigit:]]{8})\z/
 
   @type placement :: Text.WordCloud.Layout.placement()
   @type color_input :: String.t() | struct() | atom() | tuple()
@@ -114,11 +119,22 @@ defmodule Text.WordCloud.SVG do
 
   * `:font_weight` — CSS font-weight value. Default `"600"`.
 
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies. A colour that is neither a `#rgb`, `#rgba`,
+  `#rrggbb` or `#rrggbbaa` hex string nor (with the optional `:color`
+  dependency) a colour `Color.new/1` accepts is invalid: it is dropped
+  from a palette, and an invalid `:fill` or `:background` takes the
+  default. An unsupported palette struct renders in the single `:fill`
+  colour.
+
   ### Returns
 
   * An SVG document as a binary string. The result starts with
     `<?xml version="1.0" encoding="UTF-8"?>` and is safe to write
-    directly to a `.svg` file.
+    directly to a `.svg` file. Placements that are not maps with a
+    valid string `:term` and numeric `:x`, `:y`, `:font_size`,
+    `:rotation` and `:weight` are left out; with no valid placements
+    the document is an empty canvas.
 
   ### Examples
 
@@ -136,23 +152,24 @@ defmodule Text.WordCloud.SVG do
   """
   @spec render([placement()], keyword()) :: String.t()
   def render(placements, options \\ []) do
-    width = Keyword.get(options, :width, 800)
-    height = Keyword.get(options, :height, 600)
+    options = Text.Options.keyword(options)
+    width = Text.Options.get(options, :width, 800, &positive_number?/1)
+    height = Text.Options.get(options, :height, 600, &positive_number?/1)
     palette = Keyword.get(options, :palette)
-    strategy = Keyword.get(options, :color_strategy, :by_weight)
-    direction = Keyword.get(options, :palette_direction, :descending)
-    default_fill = Keyword.get(options, :fill, "#1f2937")
-    background = Keyword.get(options, :background)
-    font_family = Keyword.get(options, :font_family, "sans-serif")
-    font_weight = Keyword.get(options, :font_weight, "600")
+    strategy = Text.Options.get(options, :color_strategy, :by_weight, @strategies)
+    direction = Text.Options.get(options, :palette_direction, :descending, @directions)
+    default_fill = normalise_color(Keyword.get(options, :fill)) || @default_fill
+    background = normalise_color(Keyword.get(options, :background))
+    font_family = Text.Options.get(options, :font_family, "sans-serif", &Text.Options.string?/1)
+    font_weight = Text.Options.get(options, :font_weight, "600", &font_weight?/1)
 
     palette_colors = resolve_palette(palette, direction)
-    coloured = assign_colors(placements, palette_colors, strategy, normalise_color(default_fill))
+    coloured = assign_colors(valid_placements(placements), palette_colors, strategy, default_fill)
 
     body =
       [
         background_rect(background, width, height),
-        Enum.map(coloured, &render_text(&1, font_family, font_weight))
+        Enum.map(coloured, &render_text(&1, font_family, to_string(font_weight)))
       ]
       |> :erlang.iolist_to_binary()
 
@@ -163,46 +180,69 @@ defmodule Text.WordCloud.SVG do
     """
   end
 
+  # ---- option and placement validation ---------------------------------
+
+  defp positive_number?(value) do
+    is_number(value) and value > 0
+  end
+
+  defp font_weight?(weight) do
+    (is_integer(weight) and weight >= 1 and weight <= 1000) or Text.Options.string?(weight)
+  end
+
+  # Walks the list by hand, so an improper list ends the walk instead
+  # of raising.
+  defp valid_placements([placement | rest]) do
+    if placement?(placement) do
+      [placement | valid_placements(rest)]
+    else
+      valid_placements(rest)
+    end
+  end
+
+  defp valid_placements(_end_of_list) do
+    []
+  end
+
+  defp placement?(%{term: term, x: x, y: y, font_size: size, rotation: rotation, weight: weight}) do
+    Text.Options.string?(term) and Enum.all?([x, y, size, rotation, weight], &is_number/1)
+  end
+
+  defp placement?(_placement) do
+    false
+  end
+
   # ---- palette resolution ---------------------------------------------
 
-  defp resolve_palette(nil, _direction), do: []
-
   defp resolve_palette(list, _direction) when is_list(list) do
-    Enum.map(list, &normalise_color/1)
+    valid_colors(list)
   end
 
-  defp resolve_palette(%{__struct__: module, stops: stops}, direction)
+  defp resolve_palette(%{__struct__: Color.Palette.Tonal, stops: stops}, direction)
        when is_map(stops) do
-    if tonal_struct?(module) do
-      stops_to_colors(stops, direction)
-    else
-      raise ArgumentError, "unsupported palette struct: #{inspect(module)}"
+    stops_to_colors(stops, direction)
+  end
+
+  # A theme uses its primary scale's stops.
+  defp resolve_palette(%{__struct__: Color.Palette.Theme, primary: %{stops: stops}}, direction)
+       when is_map(stops) do
+    stops_to_colors(stops, direction)
+  end
+
+  defp resolve_palette(_other, _direction) do
+    []
+  end
+
+  defp valid_colors([color | rest]) do
+    case normalise_color(color) do
+      nil -> valid_colors(rest)
+      hex -> [hex | valid_colors(rest)]
     end
   end
 
-  defp resolve_palette(%{__struct__: module} = theme, direction) do
-    if theme_struct?(module) do
-      # Use the primary scale's stops.
-      primary = Map.get(theme, :primary)
-
-      if primary && Map.has_key?(primary, :stops) do
-        stops_to_colors(primary.stops, direction)
-      else
-        raise ArgumentError,
-              "Color.Palette.Theme is missing a :primary tonal scale: #{inspect(module)}"
-      end
-    else
-      raise ArgumentError, "unsupported palette struct: #{inspect(module)}"
-    end
+  defp valid_colors(_end_of_list) do
+    []
   end
-
-  defp resolve_palette(other, _direction) do
-    raise ArgumentError,
-          "expected :palette to be nil, a list, or a Color.Palette struct; got #{inspect(other)}"
-  end
-
-  defp tonal_struct?(module), do: module == Color.Palette.Tonal
-  defp theme_struct?(module), do: module == Color.Palette.Theme
 
   # Tonal stops are typically `[50, 100, ..., 950]` — light to dark.
   # Sort numeric stops ascending; `:descending` reverses so the first
@@ -211,7 +251,8 @@ defmodule Text.WordCloud.SVG do
     sorted =
       stops
       |> Enum.sort_by(fn {label, _color} -> label end)
-      |> Enum.map(fn {_label, color} -> normalise_color(color) end)
+      |> Enum.map(fn {_label, color} -> color end)
+      |> valid_colors()
 
     case direction do
       :ascending -> sorted
@@ -219,18 +260,33 @@ defmodule Text.WordCloud.SVG do
     end
   end
 
-  # Convert any colour input to a `#rrggbb`/`#rrggbbaa` hex string.
-  # Hex strings pass through unchanged — that's the only form we accept
-  # without the optional `:color` dep.
-  defp normalise_color("#" <> _ = hex), do: hex
+  # Convert any colour input to a hex string, or `nil` when it is not a
+  # colour. Hex strings pass through unchanged, once checked, since they
+  # are written into an attribute; that is the only form accepted
+  # without the optional `:color` dependency.
+  defp normalise_color(nil) do
+    nil
+  end
 
-  defp normalise_color(other) do
-    if Code.ensure_loaded?(Color) do
-      Color.to_hex(other)
+  defp normalise_color(color) do
+    if is_binary(color) and Regex.match?(@hex_color, color) do
+      color
     else
-      raise ArgumentError,
-            "non-hex colour #{inspect(other)} requires the optional :color dependency"
+      color_to_hex(color, Code.ensure_loaded?(Color))
     end
+  end
+
+  defp color_to_hex(color, true) do
+    with {:ok, source} <- Color.new(color),
+         {:ok, srgb} <- Color.convert(source, Color.SRGB) do
+      Color.SRGB.to_hex(srgb)
+    else
+      _error -> nil
+    end
+  end
+
+  defp color_to_hex(_color, false) do
+    nil
   end
 
   # ---- per-term colour assignment -------------------------------------
@@ -273,8 +329,7 @@ defmodule Text.WordCloud.SVG do
 
   defp background_rect(nil, _width, _height), do: ""
 
-  defp background_rect(color, width, height) do
-    fill = normalise_color(color)
+  defp background_rect(fill, width, height) do
     [~s|<rect width="#{width}" height="#{height}" fill="|, fill, ~s|"/>\n|]
   end
 
@@ -296,7 +351,7 @@ defmodule Text.WordCloud.SVG do
       ~s|" font-family="|,
       escape(font_family),
       ~s|" font-weight="|,
-      to_string(font_weight),
+      escape(font_weight),
       ~s|" fill="|,
       color,
       ~s|" text-anchor="middle" dominant-baseline="middle"|,
