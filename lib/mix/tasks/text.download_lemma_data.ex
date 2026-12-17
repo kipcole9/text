@@ -68,7 +68,7 @@ defmodule Mix.Tasks.Text.DownloadLemmaData do
             "Downloads from: #{@url_base}"
         )
 
-      languages == [] ->
+      Enum.empty?(languages) ->
         Mix.raise(
           "no language codes given. Try `mix text.download_lemma_data --list`, " <>
             "or pass one or more codes (e.g. `mix text.download_lemma_data de fr`)."
@@ -144,11 +144,15 @@ defmodule Mix.Tasks.Text.DownloadLemmaData do
     end
   end
 
-  defp format_bytes(bytes) when bytes >= 1_000_000,
-    do: :erlang.float_to_binary(bytes / 1_000_000, decimals: 2) <> " MB"
+  defp format_bytes(bytes) when bytes >= 1_000_000 do
+    :erlang.float_to_binary(bytes / 1_000_000, decimals: 2) <> " MB"
+  end
 
-  defp format_bytes(bytes) when bytes >= 1_000,
-    do: :erlang.float_to_binary(bytes / 1_000, decimals: 2) <> " KB"
+  defp format_bytes(bytes) when bytes >= 1_000 do
+    :erlang.float_to_binary(bytes / 1_000, decimals: 2) <> " KB"
+  end
 
-  defp format_bytes(bytes), do: "#{bytes} B"
+  defp format_bytes(bytes) do
+    "#{bytes} B"
+  end
 end

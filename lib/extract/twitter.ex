@@ -132,11 +132,20 @@ defmodule Text.Extract.Twitter do
     end
   end
 
-  defp tco_slug_rules(other), do: other
+  defp tco_slug_rules(other) do
+    other
+  end
 
   defp rebuild_tco(record, slug) do
     new_path = "/" <> slug
-    scheme_prefix = if record.scheme, do: "#{record.scheme}://", else: ""
+
+    scheme_prefix =
+      if record.scheme do
+        "#{record.scheme}://"
+      else
+        ""
+      end
+
     new_url = scheme_prefix <> record.host <> new_path
     new_ascii = scheme_prefix <> record.ascii_host <> new_path
     {start, _len} = record.span
@@ -166,13 +175,17 @@ defmodule Text.Extract.Twitter do
     end
   end
 
-  defp extract_tco_slug(_), do: {:ok, ""}
+  defp extract_tco_slug(_) do
+    {:ok, ""}
+  end
 
   defp take_alnum(<<c, rest::binary>>, acc) when c in ?A..?Z or c in ?a..?z or c in ?0..?9 do
     take_alnum(rest, acc <> <<c>>)
   end
 
-  defp take_alnum(rest, acc), do: {acc, rest}
+  defp take_alnum(rest, acc) do
+    {acc, rest}
+  end
 
   # ---- apostrophe-s rule ----------------------------------------------
 
@@ -184,9 +197,10 @@ defmodule Text.Extract.Twitter do
       new_len = byte_size(new_url)
 
       new_path =
-        case record.path do
-          nil -> nil
-          path -> String.replace_suffix(path, "'s", "")
+        if is_nil(record.path) do
+          nil
+        else
+          String.replace_suffix(record.path, "'s", "")
         end
 
       {:ok,
@@ -202,5 +216,7 @@ defmodule Text.Extract.Twitter do
     end
   end
 
-  defp apostrophe_s_rule(other, _text), do: other
+  defp apostrophe_s_rule(other, _text) do
+    other
+  end
 end

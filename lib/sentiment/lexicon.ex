@@ -78,6 +78,26 @@ defmodule Text.Sentiment.Lexicon do
           matched: non_neg_integer()
         }
 
+  # Romance-language elision clitics that attach to the following word with
+  # an apostrophe (`j'adore`, `l'amour`, `qu'il`, `dell'arte`). UAX #29 word
+  # segmentation keeps the clitic and the content word as a single token, so
+  # a direct lexicon lookup of `j'adore` misses even though `adore` is a
+  # scored term. When the segment *before* the apostrophe is one of these
+  # clitics, we score the content word *after* it instead.
+  #
+  # The whitelist is deliberately restricted to clitics so English
+  # contractions are never split: `won't`, `it's`, `can't` keep their
+  # apostrophe token intact (their leading segment — `won`, `it`, `can` —
+  # is not a clitic), preserving negator matching and avoiding false hits.
+  @elision_clitics MapSet.new(~w[
+                       c d j l m n s t un qu gl
+                       dell all nell sull dall coll
+                       quest quell sant bell grand tutt
+                       jusqu lorsqu puisqu quoiqu presqu quelqu
+                     ])
+
+  @apostrophes ["'", "’"]
+
   @doc """
   Scores `text` against `lexicon`.
 
@@ -276,30 +296,13 @@ defmodule Text.Sentiment.Lexicon do
 
   # ---- internal: lexicon lookup ------------------------------------------
 
-  # Romance-language elision clitics that attach to the following word with
-  # an apostrophe (`j'adore`, `l'amour`, `qu'il`, `dell'arte`). UAX #29 word
-  # segmentation keeps the clitic and the content word as a single token, so
-  # a direct lexicon lookup of `j'adore` misses even though `adore` is a
-  # scored term. When the segment *before* the apostrophe is one of these
-  # clitics, we score the content word *after* it instead.
-  #
-  # The whitelist is deliberately restricted to clitics so English
-  # contractions are never split: `won't`, `it's`, `can't` keep their
-  # apostrophe token intact (their leading segment — `won`, `it`, `can` —
-  # is not a clitic), preserving negator matching and avoiding false hits.
-  @elision_clitics MapSet.new(~w[
-                       c d j l m n s t un qu gl
-                       dell all nell sull dall coll
-                       quest quell sant bell grand tutt
-                       jusqu lorsqu puisqu quoiqu presqu quelqu
-                     ])
-
-  @apostrophes ["'", "’"]
-
   defp lookup(lexicon, token, elision?) do
-    case Map.get(lexicon, token) do
-      nil -> if elision?, do: elided_score(lexicon, token), else: nil
-      score -> score
+    score = Map.get(lexicon, token)
+
+    if is_nil(score) and elision? do
+      elided_score(lexicon, token)
+    else
+      score
     end
   end
 
@@ -358,8 +361,13 @@ defmodule Text.Sentiment.Lexicon do
       negator_before?(token_tuple, position + 1, idx, negators)
   end
 
-  defp maybe_fold(tokens, false), do: tokens
-  defp maybe_fold(tokens, true), do: Enum.map(tokens, &String.downcase/1)
+  defp maybe_fold(tokens, false) do
+    tokens
+  end
+
+  defp maybe_fold(tokens, true) do
+    Enum.map(tokens, &String.downcase/1)
+  end
 
   # ---- defaults ----------------------------------------------------------
 

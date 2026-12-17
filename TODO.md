@@ -4,8 +4,6 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## Open
 
-* [ ] **House-style sweep of `lib`** — rewrite the 531 keyword-form clauses (`def f(x), do: …`) in full block form and break the 54 one-line multi-step pipelines onto separate lines. A separate commit with no change in behaviour.
-
 * [ ] **`unicode_emoji` package** — extract a standalone hex package, like `unicode_string` and `unicode_set`, with the full CLDR emoji annotations: short names, keywords, presentation and component flags, ZWJ sequences and skin-tone modifiers. `Text.Emoji` then drops its hand-curated lookup and handles ZWJ sequences such as `👨‍👩‍👧‍👦` as one emoji rather than four.
 
 * [ ] **`Text.Summarize` similarity backends** — offer TF-IDF cosine as well as Jaccard, and static-embedding cosine when `Text.Embedding` is loaded.
@@ -49,6 +47,8 @@ Each of these would dominate the project; revisit only if there is clear demand.
 * [ ] **Text augmentation** — `nlpaug`-style; low demand.
 
 ## Done
+
+* [x] **House-style sweep** — every `def` and `if` in block form, one `|>` per line (doctests included), `is_nil/1` and list shapes instead of `== nil` and `== []`, value attributes at the top of each module, and two-branch `case`s on `nil` or one constant written as `if`. 2026-12-17, unreleased (1.1.0).
 
 * [x] **Stop writing `:persistent_term` at runtime** — language tables, runtime entries and Bumblebee servings live in the supervised `Text.Cache`, one row per entry, with misses remembered for a minute. 2026-12-16, unreleased (1.1.0).
 

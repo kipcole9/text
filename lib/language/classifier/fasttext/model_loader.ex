@@ -286,7 +286,9 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
     HuffmanTree.build(counts)
   end
 
-  defp build_loss_state(_args, _dictionary), do: nil
+  defp build_loss_state(_args, _dictionary) do
+    nil
+  end
 
   defp label_counts(dictionary) do
     dictionary.entries
@@ -306,21 +308,33 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
     {:error, {:bad_magic, bad_magic}}
   end
 
-  defp decode_header(_truncated), do: {:error, :truncated_header}
+  defp decode_header(_truncated) do
+    {:error, :truncated_header}
+  end
 
-  defp decode_input_quant_flag(<<0::little-unsigned-8, rest::binary>>), do: {:ok, rest}
+  defp decode_input_quant_flag(<<0::little-unsigned-8, rest::binary>>) do
+    {:ok, rest}
+  end
 
-  defp decode_input_quant_flag(<<1::little-unsigned-8, _rest::binary>>),
-    do: {:error, {:quantized_input_unsupported, true}}
+  defp decode_input_quant_flag(<<1::little-unsigned-8, _rest::binary>>) do
+    {:error, {:quantized_input_unsupported, true}}
+  end
 
-  defp decode_input_quant_flag(_), do: {:error, :truncated_quant_flag}
+  defp decode_input_quant_flag(_) do
+    {:error, :truncated_quant_flag}
+  end
 
-  defp decode_output_quant_flag(<<0::little-unsigned-8, rest::binary>>), do: {:ok, rest}
+  defp decode_output_quant_flag(<<0::little-unsigned-8, rest::binary>>) do
+    {:ok, rest}
+  end
 
-  defp decode_output_quant_flag(<<1::little-unsigned-8, _rest::binary>>),
-    do: {:error, {:quantized_output_unsupported, true}}
+  defp decode_output_quant_flag(<<1::little-unsigned-8, _rest::binary>>) do
+    {:error, {:quantized_output_unsupported, true}}
+  end
 
-  defp decode_output_quant_flag(_), do: {:error, :truncated_quant_flag}
+  defp decode_output_quant_flag(_) do
+    {:error, :truncated_quant_flag}
+  end
 
   defp decode_dense_matrix(
          <<m::little-signed-64, n::little-signed-64, rest::binary>>,
@@ -350,9 +364,15 @@ defmodule Text.Language.Classifier.Fasttext.ModelLoader do
     end
   end
 
-  defp decode_dense_matrix(_truncated, _m, _n, _type, _tag),
-    do: {:error, :truncated_matrix_header}
+  defp decode_dense_matrix(_truncated, _m, _n, _type, _tag) do
+    {:error, :truncated_matrix_header}
+  end
 
-  defp maybe_convert_type(tensor, {:f, 32}), do: tensor
-  defp maybe_convert_type(tensor, type), do: Nx.as_type(tensor, type)
+  defp maybe_convert_type(tensor, {:f, 32}) do
+    tensor
+  end
+
+  defp maybe_convert_type(tensor, type) do
+    Nx.as_type(tensor, type)
+  end
 end

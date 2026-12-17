@@ -338,8 +338,16 @@ defmodule Text.WordCloud do
     scored
     |> Enum.group_by(fn {term, _r, _c, _k} -> stem_key(term, language) end)
     |> Enum.map(fn {_key, members} ->
-      total_count = members |> Enum.map(&elem(&1, 2)) |> Enum.sum()
-      total_raw = members |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+      total_count =
+        members
+        |> Enum.map(&elem(&1, 2))
+        |> Enum.sum()
+
+      total_raw =
+        members
+        |> Enum.map(&elem(&1, 1))
+        |> Enum.sum()
+
       {best_term, _, _, kind} = Enum.max_by(members, fn {_, _, c, _} -> c end)
       {best_term, total_raw, total_count, kind}
     end)
@@ -403,11 +411,21 @@ defmodule Text.WordCloud do
     |> Enum.take(max_terms)
   end
 
-  defp filter_kind(entries, :all), do: entries
-  defp filter_kind(entries, :words), do: Enum.filter(entries, &(elem(&1, 3) == :word))
-  defp filter_kind(entries, :phrases), do: Enum.filter(entries, &(elem(&1, 3) == :phrase))
+  defp filter_kind(entries, :all) do
+    entries
+  end
 
-  defp normalise([]), do: []
+  defp filter_kind(entries, :words) do
+    Enum.filter(entries, &(elem(&1, 3) == :word))
+  end
+
+  defp filter_kind(entries, :phrases) do
+    Enum.filter(entries, &(elem(&1, 3) == :phrase))
+  end
+
+  defp normalise([]) do
+    []
+  end
 
   defp normalise(entries) do
     {_, max_score, _, _} = hd(entries)

@@ -75,7 +75,8 @@ defmodule Text.Summarize do
   ### Examples
 
       iex> text = "Cats are lovely pets. Dogs are loyal animals. Goldfish swim quietly. Birds sing in the morning."
-      iex> Text.Summarize.summarize(text, sentences: 2) |> String.contains?(".")
+      iex> Text.Summarize.summarize(text, sentences: 2)
+      ...> |> String.contains?(".")
       true
 
   """
@@ -209,7 +210,8 @@ defmodule Text.Summarize do
 
       ```elixir
       iex> text = "Cats are lovely pets. Dogs are loyal animals. Goldfish swim quietly."
-      iex> Text.Summarize.scores(text) |> length()
+      iex> Text.Summarize.scores(text)
+      ...> |> length()
       3
       ```
 
@@ -309,13 +311,23 @@ defmodule Text.Summarize do
   defp jaccard(a, b) do
     intersection = MapSet.size(MapSet.intersection(a, b))
     union = MapSet.size(MapSet.union(a, b))
-    if union == 0, do: 0.0, else: intersection / union
+
+    if union == 0 do
+      0.0
+    else
+      intersection / union
+    end
   end
 
   defp normalize_rows(matrix, _n) do
     Enum.map(matrix, fn row ->
       total = Enum.sum(row)
-      if total == 0.0, do: row, else: Enum.map(row, &(&1 / total))
+
+      if total == 0.0 do
+        row
+      else
+        Enum.map(row, &(&1 / total))
+      end
     end)
   end
 
@@ -331,7 +343,11 @@ defmodule Text.Summarize do
         contribution =
           for j <- 0..(n - 1), reduce: 0.0 do
             acc ->
-              weight = matrix |> Enum.at(j) |> Enum.at(i)
+              weight =
+                matrix
+                |> Enum.at(j)
+                |> Enum.at(i)
+
               acc + Enum.at(scores, j) * weight
           end
 

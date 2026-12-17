@@ -7,15 +7,30 @@ defmodule Text.UTS58.Conformance do
   arrives as a reviewable diff.
   """
 
-  @fixtures Path.join([__DIR__, "..", "fixtures", "uts58"]) |> Path.expand()
+  @fixtures Path.join([__DIR__, "..", "fixtures", "uts58"])
+            |> Path.expand()
 
   @open_marker "⸠"
   @close_marker "⸡"
 
+  # The structure notation used in the `LinkFormattingTest.txt` comments. Each marker introduces one
+  # component of the intended URL, and a component's text runs to the next marker or the closing
+  # brace — it may itself contain `=`, so splitting on that would be wrong.
+  @structure_markers %{
+    "\u{1D47A}" => :scheme,
+    "\u{1D46F}" => :host,
+    "\u{1D477}" => :path,
+    "\u{1D478}" => :query,
+    "\u{1D47D}" => :value,
+    "\u{1D46D}" => :fragment
+  }
+
   @doc """
   Returns the marker characters that delimit an expected link in `LinkDetectionTest.txt`.
   """
-  def markers, do: {@open_marker, @close_marker}
+  def markers do
+    {@open_marker, @close_marker}
+  end
 
   @doc """
   Returns the detection cases as `{plain_text, expected_links}` tuples.
@@ -46,18 +61,6 @@ defmodule Text.UTS58.Conformance do
     end)
   end
 
-  # The structure notation used in the `LinkFormattingTest.txt` comments. Each marker introduces one
-  # component of the intended URL, and a component's text runs to the next marker or the closing
-  # brace — it may itself contain `=`, so splitting on that would be wrong.
-  @structure_markers %{
-    "\u{1D47A}" => :scheme,
-    "\u{1D46F}" => :host,
-    "\u{1D477}" => :path,
-    "\u{1D478}" => :query,
-    "\u{1D47D}" => :value,
-    "\u{1D46D}" => :fragment
-  }
-
   @doc """
   Returns the formatting cases with their intended structure, as `{parts, minimally_escaped}`.
 
@@ -67,7 +70,10 @@ defmodule Text.UTS58.Conformance do
   `…/%CE%B1#%CE%B2` and cannot be told apart from a path followed by a fragment.
   """
   def formatting_structures do
-    markers = Map.keys(@structure_markers) |> Enum.join()
+    markers =
+      Map.keys(@structure_markers)
+      |> Enum.join()
+
     pattern = ~r/([#{markers}])=(.*?)(?=\s*[#{markers}]=|\}\s*$)/u
 
     "LinkFormattingTest.txt"

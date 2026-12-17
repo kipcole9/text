@@ -100,7 +100,9 @@ defmodule Text.WordCloud.Backends.TFIDF do
     :uniform
   end
 
-  defp resolve_idf(map, _options, _min_n, _max_n) when is_map(map), do: map
+  defp resolve_idf(map, _options, _min_n, _max_n) when is_map(map) do
+    map
+  end
 
   defp resolve_idf(documents, options, min_n, max_n) when is_list(documents) do
     # Each reference document is tokenized through the same pipeline
@@ -132,7 +134,9 @@ defmodule Text.WordCloud.Backends.TFIDF do
     end)
   end
 
-  defp idf_for(:uniform, _term, _tokens), do: 1.0
+  defp idf_for(:uniform, _term, _tokens) do
+    1.0
+  end
 
   defp idf_for(map, term, _tokens) when is_map(map) do
     case Map.fetch(map, term) do
@@ -143,9 +147,10 @@ defmodule Text.WordCloud.Backends.TFIDF do
         # Unseen term: fall back to a high IDF derived from the
         # corpus's max observed value, plus one — the term is
         # rarer than anything we've seen.
-        case map_size(map) do
-          0 -> 1.0
-          _ -> 1.0 + (map |> Map.values() |> Enum.max())
+        if map_size(map) == 0 do
+          1.0
+        else
+          1.0 + Enum.max(Map.values(map))
         end
     end
   end

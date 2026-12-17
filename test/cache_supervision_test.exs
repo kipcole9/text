@@ -14,7 +14,10 @@ defmodule Text.CacheSupervisionTest do
     refute Cache.running?()
 
     assert WordFreq.rank("the") == 1
-    assert WordFreq.top(2) |> length() == 2
+
+    assert WordFreq.top(2)
+           |> length() == 2
+
     assert Lemma.lemmatize("running") == "run"
     assert Hyphenation.hyphenate("hyphenation") == "hy-phen-ation"
     assert Emoji.demojize("😀") == ":grinning_face:"

@@ -139,11 +139,21 @@ defmodule Text.MixProject do
   # Mix dep tuples come in two shapes: `{name, requirement, opts}` for
   # Hex deps and `{name, opts}` for path/git deps. Both carry our
   # private `:skip` key in `opts`; extract it uniformly.
-  defp dep_skipped?({_name, _req, opts}), do: System.get_env(opts[:skip]) == "1"
-  defp dep_skipped?({_name, opts}), do: System.get_env(opts[:skip]) == "1"
+  defp dep_skipped?({_name, _req, opts}) do
+    System.get_env(opts[:skip]) == "1"
+  end
 
-  defp strip_skip_key({name, req, opts}), do: {name, req, Keyword.delete(opts, :skip)}
-  defp strip_skip_key({name, opts}), do: {name, Keyword.delete(opts, :skip)}
+  defp dep_skipped?({_name, opts}) do
+    System.get_env(opts[:skip]) == "1"
+  end
+
+  defp strip_skip_key({name, req, opts}) do
+    {name, req, Keyword.delete(opts, :skip)}
+  end
+
+  defp strip_skip_key({name, opts}) do
+    {name, Keyword.delete(opts, :skip)}
+  end
 
   defp runtime_optional_deps do
     if System.get_env("TEXT_SKIP_OPTIONAL_DEPS") == "1" do
@@ -169,7 +179,15 @@ defmodule Text.MixProject do
     }
   end
 
-  defp elixirc_paths(:test), do: ["lib", "test/support"]
-  defp elixirc_paths(:dev), do: ["lib", "bench"]
-  defp elixirc_paths(_), do: ["lib"]
+  defp elixirc_paths(:test) do
+    ["lib", "test/support"]
+  end
+
+  defp elixirc_paths(:dev) do
+    ["lib", "bench"]
+  end
+
+  defp elixirc_paths(_) do
+    ["lib"]
+  end
 end

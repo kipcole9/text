@@ -120,7 +120,12 @@ defmodule Text.Embedding do
   @spec load(Path.t(), keyword()) :: {:ok, t()} | {:error, term()}
   def load(path, options \\ []) do
     options = Text.Options.keyword(options)
-    filter = options |> Keyword.get(:filter, nil) |> normalise_filter()
+
+    filter =
+      options
+      |> Keyword.get(:filter, nil)
+      |> normalise_filter()
+
     max_tokens = Text.Options.get(options, :max_tokens, :infinity, &max_tokens?/1)
 
     with {:ok, path} <- valid_path(path),
@@ -374,7 +379,9 @@ defmodule Text.Embedding do
     end
   end
 
-  defp parse_header(_), do: :error
+  defp parse_header(_) do
+    :error
+  end
 
   defp header_sizes({n, ""}, {dim, ""}) when n >= 0 and dim >= 1 do
     {:ok, n, dim}
@@ -393,7 +400,7 @@ defmodule Text.Embedding do
         :error -> []
       end
     end)
-    |> Stream.filter(fn {token, _vec} -> filter == nil or token in filter end)
+    |> Stream.filter(fn {token, _vec} -> is_nil(filter) or token in filter end)
     |> take_or_all(max_tokens)
     |> Enum.unzip()
   end
@@ -556,7 +563,13 @@ defmodule Text.Embedding do
   end
 
   defp l2_normalize(vector) do
-    norm = vector |> Nx.pow(2) |> Nx.sum() |> Nx.sqrt() |> Nx.add(1.0e-12)
+    norm =
+      vector
+      |> Nx.pow(2)
+      |> Nx.sum()
+      |> Nx.sqrt()
+      |> Nx.add(1.0e-12)
+
     Nx.divide(vector, norm)
   end
 
@@ -582,7 +595,10 @@ defmodule Text.Embedding do
   end
 
   defp top_k_against(%__MODULE__{} = embeddings, normalised_query, k, exclude_indices) do
-    sims = Nx.dot(embeddings.norms, normalised_query) |> Nx.to_list()
+    sims =
+      Nx.dot(embeddings.norms, normalised_query)
+      |> Nx.to_list()
+
     exclude = MapSet.new(exclude_indices)
 
     sims

@@ -136,11 +136,25 @@ defmodule Mix.Tasks.Text.DownloadModels do
     {options, _rest, _invalid} = OptionParser.parse(args, switches: @switches)
     selection = expand_selection(options)
 
-    if selection.lid176, do: download_lid176(options)
-    if selection.sentiment, do: download_bumblebee_stack(:sentiment, options)
-    if selection.pos, do: download_bumblebee_stack(:pos, options)
-    if selection.ner, do: download_bumblebee_stack(:ner, options)
-    if selection.keybert, do: download_bumblebee_stack(:keybert, options)
+    if selection.lid176 do
+      download_lid176(options)
+    end
+
+    if selection.sentiment do
+      download_bumblebee_stack(:sentiment, options)
+    end
+
+    if selection.pos do
+      download_bumblebee_stack(:pos, options)
+    end
+
+    if selection.ner do
+      download_bumblebee_stack(:ner, options)
+    end
+
+    if selection.keybert do
+      download_bumblebee_stack(:keybert, options)
+    end
 
     :ok
   end
@@ -234,10 +248,21 @@ defmodule Mix.Tasks.Text.DownloadModels do
     end
   end
 
-  defp label_for(:sentiment), do: "Sentiment (Bumblebee)"
-  defp label_for(:pos), do: "POS (Bumblebee)"
-  defp label_for(:ner), do: "NER (Bumblebee)"
-  defp label_for(:keybert), do: "KeyBERT (Bumblebee)"
+  defp label_for(:sentiment) do
+    "Sentiment (Bumblebee)"
+  end
+
+  defp label_for(:pos) do
+    "POS (Bumblebee)"
+  end
+
+  defp label_for(:ner) do
+    "NER (Bumblebee)"
+  end
+
+  defp label_for(:keybert) do
+    "KeyBERT (Bumblebee)"
+  end
 
   # `Bumblebee.load_model/2` and `load_tokenizer/2` populate the cache
   # as a side effect of loading; we discard the loaded artefact since
@@ -260,6 +285,11 @@ defmodule Mix.Tasks.Text.DownloadModels do
     end
   end
 
-  defp load_artefact(:model, repo_spec), do: Bumblebee.load_model(repo_spec)
-  defp load_artefact(:tokenizer, repo_spec), do: Bumblebee.load_tokenizer(repo_spec)
+  defp load_artefact(:model, repo_spec) do
+    Bumblebee.load_model(repo_spec)
+  end
+
+  defp load_artefact(:tokenizer, repo_spec) do
+    Bumblebee.load_tokenizer(repo_spec)
+  end
 end

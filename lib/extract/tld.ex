@@ -85,7 +85,9 @@ defmodule Text.Extract.Tld do
 
   """
   @spec iana() :: MapSet.t(String.t())
-  def iana, do: @tlds
+  def iana do
+    @tlds
+  end
 
   @doc """
   Returns the version header line from the bundled `tlds.txt`.
@@ -97,7 +99,9 @@ defmodule Text.Extract.Tld do
 
   """
   @spec version_line() :: String.t() | nil
-  def version_line, do: @version_line
+  def version_line do
+    @version_line
+  end
 
   @doc """
   Returns whether `label` is a known TLD under `mode`.
@@ -132,14 +136,22 @@ defmodule Text.Extract.Tld do
   """
   @spec tld?(String.t(), :iana | :any) :: boolean()
   def tld?(label, mode \\ :iana)
-  def tld?(<<>>, _mode), do: false
-  def tld?(label, :any) when is_binary(label), do: String.valid?(label)
+
+  def tld?(<<>>, _mode) do
+    false
+  end
+
+  def tld?(label, :any) when is_binary(label) do
+    String.valid?(label)
+  end
 
   def tld?(label, :iana) when is_binary(label) do
     String.valid?(label) and MapSet.member?(@tlds, String.downcase(label))
   end
 
-  def tld?(_label, _mode), do: false
+  def tld?(_label, _mode) do
+    false
+  end
 
   @doc """
   Returns the ASCII TLDs sorted longest-first.
@@ -158,7 +170,9 @@ defmodule Text.Extract.Tld do
 
   """
   @spec ascii_sorted() :: [String.t()]
-  def ascii_sorted, do: @ascii_tlds_sorted
+  def ascii_sorted do
+    @ascii_tlds_sorted
+  end
 
   @doc """
   Returns the IDN TLDs in their Unicode form.
@@ -179,7 +193,9 @@ defmodule Text.Extract.Tld do
 
   """
   @spec idn_unicode() :: [String.t()]
-  def idn_unicode, do: @idn_tlds
+  def idn_unicode do
+    @idn_tlds
+  end
 
   @doc """
   Returns the count of TLDs in the bundled IANA list.
@@ -191,5 +207,7 @@ defmodule Text.Extract.Tld do
 
   """
   @spec count() :: non_neg_integer()
-  def count, do: MapSet.size(@tlds)
+  def count do
+    MapSet.size(@tlds)
+  end
 end

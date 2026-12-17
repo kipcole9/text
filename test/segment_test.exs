@@ -108,7 +108,10 @@ defmodule Text.SegmentTest do
 
   describe "stream/2" do
     test "streams word breaks" do
-      result = Segment.stream("Hello world", break: :word) |> Enum.to_list()
+      result =
+        Segment.stream("Hello world", break: :word)
+        |> Enum.to_list()
+
       # Stream preserves whitespace tokens by default; check for content.
       assert "Hello" in result
       assert "world" in result
@@ -116,7 +119,8 @@ defmodule Text.SegmentTest do
 
     test "streams sentence breaks" do
       result =
-        Segment.stream("First. Second.", break: :sentence) |> Enum.to_list()
+        Segment.stream("First. Second.", break: :sentence)
+        |> Enum.to_list()
 
       # First sentence and second sentence are present (with trailing space
       # on the first per Unicode rules).

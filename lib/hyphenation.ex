@@ -134,9 +134,10 @@ defmodule Text.Hyphenation do
               # The American English minima of {2, 3} are baked into the
               # spec rather than the file header; keep them stable.
               {left_min, right_min} =
-                case tag do
-                  "en-us" -> {2, 3}
-                  _ -> {left_min, right_min}
+                if tag == "en-us" do
+                  {2, 3}
+                else
+                  {left_min, right_min}
                 end
 
               {tag, {patterns, exceptions, left_min, right_min}}
@@ -258,9 +259,12 @@ defmodule Text.Hyphenation do
   end
 
   defp raw_points(word, table) do
-    case Cache.get(table, :exceptions, word, nil) do
-      nil -> compute_points(word, table)
-      exception_points -> exception_points
+    exception_points = Cache.get(table, :exceptions, word, nil)
+
+    if is_nil(exception_points) do
+      compute_points(word, table)
+    else
+      exception_points
     end
   end
 
@@ -579,14 +583,18 @@ defmodule Text.Hyphenation do
       |> String.downcase()
       |> String.replace("_", "-")
 
-    case Map.get(@hyphenation_tags, bcp47) do
-      nil ->
-        # Try the language part alone (e.g. "fr-CA" → "fr").
-        lang_only = String.split(bcp47, "-") |> hd()
-        Map.get(@hyphenation_tags, lang_only, lang_only)
+    tag = Map.get(@hyphenation_tags, bcp47)
 
-      tag ->
-        tag
+    if is_nil(tag) do
+      # Try the language part alone (e.g. "fr-CA" → "fr").
+      lang_only =
+        bcp47
+        |> String.split("-")
+        |> hd()
+
+      Map.get(@hyphenation_tags, lang_only, lang_only)
+    else
+      tag
     end
   end
 
@@ -614,11 +622,17 @@ defmodule Text.Hyphenation do
     priorities =
       Enum.reduce(0..(n - 1), initial, fn start, acc ->
         Enum.reduce(1..(n - start), acc, fn len, acc2 ->
-          substring = chars |> Enum.slice(start, len) |> List.to_string()
+          substring =
+            chars
+            |> Enum.slice(start, len)
+            |> List.to_string()
 
-          case Cache.get(table, :patterns, substring, nil) do
-            nil -> acc2
-            pattern_priorities -> apply_priorities(acc2, pattern_priorities, start - 1, gaps)
+          pattern_priorities = Cache.get(table, :patterns, substring, nil)
+
+          if is_nil(pattern_priorities) do
+            acc2
+          else
+            apply_priorities(acc2, pattern_priorities, start - 1, gaps)
           end
         end)
       end)
@@ -648,14 +662,21 @@ defmodule Text.Hyphenation do
 
       if gap >= 0 and gap < gaps do
         current = elem(acc, gap)
-        if priority > current, do: put_elem(acc, gap, priority), else: acc
+
+        if priority > current do
+          put_elem(acc, gap, priority)
+        else
+          acc
+        end
       else
         acc
       end
     end)
   end
 
-  defp insert_hyphens(word, [], _hyphen), do: word
+  defp insert_hyphens(word, [], _hyphen) do
+    word
+  end
 
   defp insert_hyphens(word, points, hyphen) do
     graphemes = String.graphemes(word)
@@ -663,7 +684,9 @@ defmodule Text.Hyphenation do
   end
 
   defp do_insert([], _idx, _points, _hyphen, acc) do
-    acc |> Enum.reverse() |> Enum.join()
+    acc
+    |> Enum.reverse()
+    |> Enum.join()
   end
 
   defp do_insert([g | rest], idx, [p | points_rest], hyphen, acc) when idx == p do

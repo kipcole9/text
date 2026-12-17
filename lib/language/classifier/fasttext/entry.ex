@@ -22,6 +22,11 @@ defmodule Text.Language.Classifier.Fasttext.Entry do
 
   @doc false
   @spec type_from_int8(0 | 1) :: entry_type()
-  def type_from_int8(0), do: :word
-  def type_from_int8(1), do: :label
+  def type_from_int8(0) do
+    :word
+  end
+
+  def type_from_int8(1) do
+    :label
+  end
 end

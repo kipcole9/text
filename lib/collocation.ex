@@ -161,8 +161,13 @@ defmodule Text.Collocation do
     value == :infinity or non_negative_integer?(value)
   end
 
-  defp maybe_fold_case(tokens, false), do: tokens
-  defp maybe_fold_case(tokens, true), do: Enum.map(tokens, &String.downcase/1)
+  defp maybe_fold_case(tokens, false) do
+    tokens
+  end
+
+  defp maybe_fold_case(tokens, true) do
+    Enum.map(tokens, &String.downcase/1)
+  end
 
   # Walk the token stream once, building unigram and bigram counts.
   defp count(tokens) do
@@ -184,7 +189,9 @@ defmodule Text.Collocation do
 
   # ---- measures ---------------------------------------------------------
 
-  defp score_pair(:frequency, _pair, count, _unigrams, _total), do: count
+  defp score_pair(:frequency, _pair, count, _unigrams, _total) do
+    count
+  end
 
   defp score_pair(:pmi, [a, b], count, unigrams, total) do
     p_ab = count / total
@@ -216,11 +223,21 @@ defmodule Text.Collocation do
          xlogx(k11 + k21) - xlogx(k12 + k22) - xlogx(k21 + k22) + xlogx(total))
   end
 
-  defp xlogx(0), do: 0.0
-  defp xlogx(n) when is_integer(n) and n > 0, do: n * :math.log(n)
+  defp xlogx(0) do
+    0.0
+  end
+
+  defp xlogx(n) when is_integer(n) and n > 0 do
+    n * :math.log(n)
+  end
 
   # ---- top-k ------------------------------------------------------------
 
-  defp take(list, :infinity), do: list
-  defp take(list, k) when is_integer(k) and k >= 0, do: Enum.take(list, k)
+  defp take(list, :infinity) do
+    list
+  end
+
+  defp take(list, k) when is_integer(k) and k >= 0 do
+    Enum.take(list, k)
+  end
 end

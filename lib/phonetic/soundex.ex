@@ -224,7 +224,12 @@ defmodule Text.Phonetic.Soundex do
   # next mapped consonant" case (e.g. `Pfister` → P and f are both
   # class 1, so the f is dropped to give P236).
   defp collapse_runs(classified, seed_class) do
-    seed = if seed_class, do: seed_class, else: nil
+    seed =
+      if seed_class do
+        seed_class
+      else
+        nil
+      end
 
     {digits, _} =
       Enum.reduce(classified, {[], seed}, fn

@@ -198,7 +198,10 @@ defmodule Text.Language.Classifier.Fasttext.InferenceTest do
                   "`python3 priv/scripts/generate_predict_fixtures.py`."
 
         true ->
-          fixture = @predict_fixture |> File.read!() |> :json.decode()
+          fixture =
+            @predict_fixture
+            |> File.read!()
+            |> :json.decode()
 
           {:ok, model} =
             Text.Language.Classifier.Fasttext.ModelLoader.load(@model_path)
@@ -215,7 +218,11 @@ defmodule Text.Language.Classifier.Fasttext.InferenceTest do
       mismatches =
         for entry <- f["entries"], reduce: [] do
           acc ->
-            expected_top = entry["predictions"] |> hd() |> Map.fetch!("label")
+            expected_top =
+              entry["predictions"]
+              |> hd()
+              |> Map.fetch!("label")
+
             [{ours_top, _}] = Inference.predict(entry["text"], model, k: 1)
 
             if ours_top == expected_top do
@@ -274,7 +281,9 @@ defmodule Text.Language.Classifier.Fasttext.InferenceTest do
         for entry <- f["entries"], reduce: [] do
           acc ->
             expected_prob =
-              entry["predictions"] |> hd() |> Map.fetch!("probability")
+              entry["predictions"]
+              |> hd()
+              |> Map.fetch!("probability")
 
             [{_, ours_prob}] = Inference.predict(entry["text"], model, k: 1)
             delta = abs(ours_prob - expected_prob)
@@ -319,7 +328,7 @@ defmodule Text.Language.Classifier.Fasttext.InferenceTest do
       assert Nx.to_list(Inference.compute_hidden([0, 99, nil], model.input_matrix)) ==
                Nx.to_list(Inference.compute_hidden([0], model.input_matrix))
 
-      assert Inference.compute_hidden([0], nil) == nil
+      assert is_nil(Inference.compute_hidden([0], nil))
     end
 
     test "invalid options are ignored", %{model: model} do

@@ -16,6 +16,198 @@ defmodule Text.Inflect.En do
   @inflections File.read!(@saved_data_path)
                |> :erlang.binary_to_term()
 
+  # Unambiguous English plural-suffix rewrites. These take priority
+  # over the round-trip search because the original `pluralize_noun/2`
+  # has known gaps for some sibilant-ending bases (`box`, `kiss`).
+  # Common Greek-derived singulars whose plurals are formed by
+  # `-is` → `-es` (analyses → analysis, crises → crisis). Without
+  # this whitelist the round-trip would prefer the shorter
+  # `analyse`/`crise` form because the original `pluralize_noun/2`
+  # accepts both as valid singulars.
+  @greek_is_es_singulars MapSet.new(~w(
+                             analysis axis basis crisis diagnosis ellipsis
+                             emphasis genesis hypothesis nemesis oasis
+                             paralysis prognosis psychosis synopsis thesis
+                           ))
+
+  # Common English `-us` nouns whose plurals are formed by `-uses`.
+  # Used in `explicit_singular/1` because the original Conway-style
+  # `pluralize_noun/2` doesn't reliably round-trip these (it returns
+  # e.g. `statuss` for `status`).
+  @us_base_singulars MapSet.new(~w(
+                         abacus apparatus apropos asparagus bonus bus cactus
+                         calculus campus census circus citrus consensus
+                         corpus cosmos crocus crocus discus eros
+                         exodus focus fungus genius genus hippopotamus
+                         impetus iris isthmus locus lotus nautilus
+                         nimbus nucleus omnibus opus prospectus radius
+                         status stimulus stylus surplus syllabus terminus
+                         thesaurus typhus uterus virus walrus
+                       ))
+
+  # Common English words ending in `-oe` whose plurals are formed by a
+  # plain `-s` (`shoe`/`shoes`, `toe`/`toes`). Used to disambiguate
+  # `-oes` inputs: when the trim-`-s` candidate is in this list, prefer
+  # it over the trim-`-es` form. Without this list `shoes` would
+  # wrongly land at `sho` because `sho + es = shoes` is a valid
+  # round-trip.
+  @oe_base_singulars MapSet.new(~w(
+                         shoe toe canoe foe doe hoe woe oboe horseshoe
+                         tiptoe overshoe snowshoe
+                       ))
+
+  @irregular_suffix_rules [
+    {"man", "men"},
+    {"louse", "lice"},
+    {"mouse", "mice"},
+    {"tooth", "teeth"},
+    {"goose", "geese"},
+    {"foot", "feet"},
+    {"zoon", "zoa"},
+    {"cis", "ces"},
+    {"sis", "ses"},
+    {"xis", "xes"}
+  ]
+
+  # Category-driven classical plurals: each rule is `{from, to,
+  # transform}`. Categories with matching singular/plural endings use
+  # `:keep` (the word is returned unchanged); the rest use either
+  # `{:replace, from, to}` or `{:append, chars}`.
+  @classical_category_rules [
+    {"-en", "-ina", {:replace, "en", "ina"}},
+    {"-a", "-ata", {:append, "ta"}},
+    {"-is", "-ides", {:replace, "is", "ides"}},
+    {"-us", "-i", {:replace, "us", "i"}},
+    {"-us", "-us", :keep},
+    {"-o", "-i", {:replace, "o", "i"}},
+    {"-", "-i", {:append, "i"}},
+    {"-", "-im", {:append, "im"}}
+  ]
+
+  @ves_f_suffixes ~w(alf elf olf arf)
+
+  @ves_fe_suffixes ~w(nife life wife)
+
+  @generals @inflections
+            |> Map.get("a26")
+
+  @non_inflecting_nouns @inflections
+                        |> Map.take(["a2", "a3"])
+                        |> Map.values()
+                        |> List.flatten()
+
+  @ambiguous @inflections
+             |> Map.get("a4")
+
+  @personal_possessive @inflections
+                       |> Map.get("a7")
+                       |> Enum.drop(3)
+                       |> Enum.flat_map(&String.split(&1, " "))
+                       |> Enum.reject(&(&1 == "->" || &1 == " "))
+                       |> Enum.chunk_every(2)
+                       |> Enum.map(&List.to_tuple/1)
+                       |> Map.new()
+
+  @pluralize_auxillary_irregular @inflections
+                                 |> Map.get("a8")
+                                 |> Enum.drop(3)
+                                 |> Enum.map(&String.split(&1, " -> "))
+                                 |> Enum.map(&List.to_tuple/1)
+                                 |> Map.new()
+
+  @non_inflecting_verbs @inflections
+                        |> Map.get("a9")
+
+  @a_ae_modern @inflections
+               |> Map.get("a10")
+
+  @a_ae_classical @inflections
+                  |> Map.take(["a10", "a11"])
+                  |> Map.values()
+                  |> List.flatten()
+
+  @a_ata @inflections
+         |> Map.get("a12")
+
+  @en_ina @inflections
+          |> Map.get("a13")
+
+  @ex_ices_modern @inflections
+                  |> Map.get("a14")
+
+  @ex_ices_classical @inflections
+                     |> Map.take(["a14", "a15"])
+                     |> Map.values()
+                     |> List.flatten()
+
+  @is_ides @inflections
+           |> Map.get("a16")
+
+  @o_i @inflections
+       |> Map.get("a18")
+
+  @o_words_modern @inflections
+                  |> Map.take(["a17", "a18"])
+                  |> Map.values()
+                  |> List.flatten()
+
+  @o_words_classical @inflections
+                     |> Map.get("a17")
+
+  @on_a @inflections
+        |> Map.get("a19")
+
+  @um_a_modern @inflections
+               |> Map.get("a20")
+
+  @um_a_classical @inflections
+                  |> Map.take(["a20", "a21"])
+                  |> Map.values()
+                  |> List.flatten()
+
+  @us_i @inflections
+        |> Map.get("a22")
+
+  @us_us @inflections
+         |> Map.get("a23")
+
+  @any_i @inflections
+         |> Map.get("a24")
+
+  @any_im @inflections
+          |> Map.get("a25")
+
+  @pronouns @inflections
+            |> Map.get("a5")
+            |> Enum.drop(3)
+            |> Enum.reject(&(&1 == "->"))
+            |> Enum.map(&String.replace(&1, " ->", ""))
+            |> Enum.map(fn x ->
+              if String.contains?(x, "|") do
+                String.split(x, "|")
+              else
+                x
+              end
+            end)
+            |> Enum.chunk_every(2)
+            |> Map.new(&List.to_tuple/1)
+
+  @irregular @inflections
+             |> Map.get("a1")
+             |> Enum.chunk_every(3)
+             |> Enum.drop(1)
+             |> Enum.map(fn
+               [word, "(none)", plural] -> {word, [plural, plural]}
+               [word, plural, "(none)"] -> {word, [plural, plural]}
+               [word, modern, classical] -> {word, [modern, classical]}
+               [a, b] -> {a, [b, b]}
+             end)
+             |> Map.new()
+
+  @non_inflecting_suffix ["fish", "ois", "sheep", "deer", "pox", "itis"]
+
+  @vowels ["a", "e", "i", "o", "u"]
+
   @doc false
   def inflections do
     @inflections
@@ -186,46 +378,6 @@ defmodule Text.Inflect.En do
       singularize_noun(word, mode)
   end
 
-  # Unambiguous English plural-suffix rewrites. These take priority
-  # over the round-trip search because the original `pluralize_noun/2`
-  # has known gaps for some sibilant-ending bases (`box`, `kiss`).
-  # Common Greek-derived singulars whose plurals are formed by
-  # `-is` → `-es` (analyses → analysis, crises → crisis). Without
-  # this whitelist the round-trip would prefer the shorter
-  # `analyse`/`crise` form because the original `pluralize_noun/2`
-  # accepts both as valid singulars.
-  @greek_is_es_singulars MapSet.new(~w(
-                             analysis axis basis crisis diagnosis ellipsis
-                             emphasis genesis hypothesis nemesis oasis
-                             paralysis prognosis psychosis synopsis thesis
-                           ))
-
-  # Common English `-us` nouns whose plurals are formed by `-uses`.
-  # Used in `explicit_singular/1` because the original Conway-style
-  # `pluralize_noun/2` doesn't reliably round-trip these (it returns
-  # e.g. `statuss` for `status`).
-  @us_base_singulars MapSet.new(~w(
-                         abacus apparatus apropos asparagus bonus bus cactus
-                         calculus campus census circus citrus consensus
-                         corpus cosmos crocus crocus discus eros
-                         exodus focus fungus genius genus hippopotamus
-                         impetus iris isthmus locus lotus nautilus
-                         nimbus nucleus omnibus opus prospectus radius
-                         status stimulus stylus surplus syllabus terminus
-                         thesaurus typhus uterus virus walrus
-                       ))
-
-  # Common English words ending in `-oe` whose plurals are formed by a
-  # plain `-s` (`shoe`/`shoes`, `toe`/`toes`). Used to disambiguate
-  # `-oes` inputs: when the trim-`-s` candidate is in this list, prefer
-  # it over the trim-`-es` form. Without this list `shoes` would
-  # wrongly land at `sho` because `sho + es = shoes` is a valid
-  # round-trip.
-  @oe_base_singulars MapSet.new(~w(
-                         shoe toe canoe foe doe hoe woe oboe horseshoe
-                         tiptoe overshoe snowshoe
-                       ))
-
   defp explicit_singular(word) do
     if String.length(word) <= 3 do
       nil
@@ -294,7 +446,10 @@ defmodule Text.Inflect.En do
   defp greek_is_singular(word) do
     if String.ends_with?(word, "es") do
       candidate = String.replace_suffix(word, "es", "is")
-      if MapSet.member?(@greek_is_es_singulars, candidate), do: candidate
+
+      if MapSet.member?(@greek_is_es_singulars, candidate) do
+        candidate
+      end
     end
   end
 
@@ -306,7 +461,7 @@ defmodule Text.Inflect.En do
 
     if n >= 4 do
       char = String.at(word, n - 4)
-      char != nil and char not in ["a", "e", "i", "o", "u"]
+      not is_nil(char) and char not in ["a", "e", "i", "o", "u"]
     else
       false
     end
@@ -332,21 +487,16 @@ defmodule Text.Inflect.En do
     if String.length(word) <= 2 do
       [word]
     else
-      [
+      # Each rule is `{suffix, replacement}`.
+      rules = [
         # `-ies` → `-y` (cities → city)
-        if(String.ends_with?(word, "ies"),
-          do: String.replace_suffix(word, "ies", "y")
-        ),
+        {"ies", "y"},
 
         # `-ves` → `-fe` (knives → knife)
-        if(String.ends_with?(word, "ves"),
-          do: String.replace_suffix(word, "ves", "fe")
-        ),
+        {"ves", "fe"},
 
         # `-ves` → `-f`  (leaves → leaf)
-        if(String.ends_with?(word, "ves"),
-          do: String.replace_suffix(word, "ves", "f")
-        ),
+        {"ves", "f"},
 
         # `-uses` → `-us` (genius → geniuses, status → statuses).
         # Tried before plain `-s` trim so that `-us` bases beat
@@ -354,26 +504,25 @@ defmodule Text.Inflect.En do
         # round-trip filters out cases where the `-us` candidate
         # doesn't pluralize back to the input (`hous` → not
         # `houses`).
-        if(String.ends_with?(word, "uses"),
-          do: String.replace_suffix(word, "es", "")
-        ),
+        {"uses", "us"},
 
         # `-s` → trim (cats → cat, houses → house, shoes → shoe).
         # Tried before `-es` trim so that bases ending in `-e`
         # (`shoe`, `toe`) win over the dictionary-less alternative
         # `sho`/`to`. Cases that genuinely need `-es` trim (potato,
         # hero) are caught upstream by `explicit_singular/1`.
-        if(String.ends_with?(word, "s"),
-          do: String.replace_suffix(word, "s", "")
-        ),
+        {"s", ""},
 
         # `-es` → trim (kisses → kiss, geniuses → genius). Last
         # resort — most -es cases are handled by explicit_singular.
-        if(String.ends_with?(word, "es"),
-          do: String.replace_suffix(word, "es", "")
-        )
+        {"es", ""}
       ]
-      |> Enum.reject(&is_nil/1)
+
+      rules
+      |> Enum.filter(fn {suffix, _replacement} -> String.ends_with?(word, suffix) end)
+      |> Enum.map(fn {suffix, replacement} ->
+        String.replace_suffix(word, suffix, replacement)
+      end)
       |> Enum.uniq()
     end
   end
@@ -587,22 +736,11 @@ defmodule Text.Inflect.En do
   #         if suffix(-zoon),     return inflection(-zoon,-zoa)
   #         if suffix(-[csx]is),  return inflection(-is,-es)
 
-  @irregular_suffix_rules [
-    {"man", "men"},
-    {"louse", "lice"},
-    {"mouse", "mice"},
-    {"tooth", "teeth"},
-    {"goose", "geese"},
-    {"foot", "feet"},
-    {"zoon", "zoa"},
-    {"cis", "ces"},
-    {"sis", "ses"},
-    {"xis", "xes"}
-  ]
-
   defp irregular_suffix?(word, _mode) do
     Enum.find_value(@irregular_suffix_rules, fn {from, to} ->
-      if suffix?(word, from), do: replace_suffix(word, from, to)
+      if suffix?(word, from) do
+        replace_suffix(word, from, to)
+      end
     end)
   end
 
@@ -678,30 +816,25 @@ defmodule Text.Inflect.En do
     end
   end
 
-  # Category-driven classical plurals: each rule is `{from, to,
-  # transform}`. Categories with matching singular/plural endings use
-  # `:keep` (the word is returned unchanged); the rest use either
-  # `{:replace, from, to}` or `{:append, chars}`.
-  @classical_category_rules [
-    {"-en", "-ina", {:replace, "en", "ina"}},
-    {"-a", "-ata", {:append, "ta"}},
-    {"-is", "-ides", {:replace, "is", "ides"}},
-    {"-us", "-i", {:replace, "us", "i"}},
-    {"-us", "-us", :keep},
-    {"-o", "-i", {:replace, "o", "i"}},
-    {"-", "-i", {:append, "i"}},
-    {"-", "-im", {:append, "im"}}
-  ]
-
   defp classical_by_category(word, mode) do
     Enum.find_value(@classical_category_rules, fn {from, to, action} ->
-      if category?(word, from, to, mode), do: apply_classical_action(word, action)
+      if category?(word, from, to, mode) do
+        apply_classical_action(word, action)
+      end
     end)
   end
 
-  defp apply_classical_action(word, :keep), do: word
-  defp apply_classical_action(word, {:replace, from, to}), do: replace_suffix(word, from, to)
-  defp apply_classical_action(word, {:append, chars}), do: word <> chars
+  defp apply_classical_action(word, :keep) do
+    word
+  end
+
+  defp apply_classical_action(word, {:replace, from, to}) do
+    replace_suffix(word, from, to)
+  end
+
+  defp apply_classical_action(word, {:append, chars}) do
+    word <> chars
+  end
 
   # The suffixes -ch, -sh, and -ss all take -es in the plural (churches, classes, etc)...
   #         if suffix(-[cs]h), return inflection(-h,-hes)
@@ -730,9 +863,6 @@ defmodule Text.Inflect.En do
   #         if suffix(-[nlw]ife),
   #                 return inflection(-fe,-ves)
 
-  @ves_f_suffixes ~w(alf elf olf arf)
-  @ves_fe_suffixes ~w(nife life wife)
-
   defp ves_plural?(word, _mode) do
     cond do
       Enum.any?(@ves_f_suffixes, &suffix?(word, &1)) ->
@@ -742,7 +872,11 @@ defmodule Text.Inflect.En do
         replace_suffix(word, "fe", "ves")
 
       suffix?(word, "eaf") ->
-        if String.at(word, -4) == "d", do: nil, else: replace_suffix(word, "f", "ves")
+        if String.at(word, -4) == "d" do
+          nil
+        else
+          replace_suffix(word, "f", "ves")
+        end
 
       true ->
         nil
@@ -819,12 +953,11 @@ defmodule Text.Inflect.En do
   #         if the word is of the form: "<word> <preposition> <words>",
   #                 return "<plural of word> <preposition> <words>"
 
-  @generals @inflections
-            |> Map.get("a26")
-
   for general <- @generals do
     defp general?(unquote(general) <> suffix, _mode) do
-      if suffix?(suffix, "l"), do: unquote(general) <> suffix <> "s"
+      if suffix?(suffix, "l") do
+        unquote(general) <> suffix <> "s"
+      end
     end
   end
 
@@ -1080,115 +1213,6 @@ defmodule Text.Inflect.En do
 
   ##########################################
 
-  @non_inflecting_nouns @inflections
-                        |> Map.take(["a2", "a3"])
-                        |> Map.values()
-                        |> List.flatten()
-
-  @ambiguous @inflections
-             |> Map.get("a4")
-
-  @personal_possessive @inflections
-                       |> Map.get("a7")
-                       |> Enum.drop(3)
-                       |> Enum.flat_map(&String.split(&1, " "))
-                       |> Enum.reject(&(&1 == "->" || &1 == " "))
-                       |> Enum.chunk_every(2)
-                       |> Enum.map(&List.to_tuple/1)
-                       |> Map.new()
-
-  @pluralize_auxillary_irregular @inflections
-                                 |> Map.get("a8")
-                                 |> Enum.drop(3)
-                                 |> Enum.map(&String.split(&1, " -> "))
-                                 |> Enum.map(&List.to_tuple/1)
-                                 |> Map.new()
-
-  @non_inflecting_verbs @inflections
-                        |> Map.get("a9")
-
-  @a_ae_modern @inflections
-               |> Map.get("a10")
-
-  @a_ae_classical @inflections
-                  |> Map.take(["a10", "a11"])
-                  |> Map.values()
-                  |> List.flatten()
-
-  @a_ata @inflections
-         |> Map.get("a12")
-
-  @en_ina @inflections
-          |> Map.get("a13")
-
-  @ex_ices_modern @inflections
-                  |> Map.get("a14")
-
-  @ex_ices_classical @inflections
-                     |> Map.take(["a14", "a15"])
-                     |> Map.values()
-                     |> List.flatten()
-
-  @is_ides @inflections
-           |> Map.get("a16")
-
-  @o_i @inflections
-       |> Map.get("a18")
-
-  @o_words_modern @inflections
-                  |> Map.take(["a17", "a18"])
-                  |> Map.values()
-                  |> List.flatten()
-
-  @o_words_classical @inflections
-                     |> Map.get("a17")
-
-  @on_a @inflections
-        |> Map.get("a19")
-
-  @um_a_modern @inflections
-               |> Map.get("a20")
-
-  @um_a_classical @inflections
-                  |> Map.take(["a20", "a21"])
-                  |> Map.values()
-                  |> List.flatten()
-
-  @us_i @inflections
-        |> Map.get("a22")
-
-  @us_us @inflections
-         |> Map.get("a23")
-
-  @any_i @inflections
-         |> Map.get("a24")
-
-  @any_im @inflections
-          |> Map.get("a25")
-
-  @pronouns @inflections
-            |> Map.get("a5")
-            |> Enum.drop(3)
-            |> Enum.reject(&(&1 == "->"))
-            |> Enum.map(&String.replace(&1, " ->", ""))
-            |> Enum.map(fn x ->
-              if String.contains?(x, "|"), do: String.split(x, "|"), else: x
-            end)
-            |> Enum.chunk_every(2)
-            |> Map.new(&List.to_tuple/1)
-
-  @irregular @inflections
-             |> Map.get("a1")
-             |> Enum.chunk_every(3)
-             |> Enum.drop(1)
-             |> Enum.map(fn
-               [word, "(none)", plural] -> {word, [plural, plural]}
-               [word, plural, "(none)"] -> {word, [plural, plural]}
-               [word, modern, classical] -> {word, [modern, classical]}
-               [a, b] -> {a, [b, b]}
-             end)
-             |> Map.new()
-
   @doc false
   def category?(word, "irregular_verb") do
     Map.has_key?(@pluralize_auxillary_irregular, word)
@@ -1215,7 +1239,6 @@ defmodule Text.Inflect.En do
     Map.has_key?(@pronouns, word)
   end
 
-  @non_inflecting_suffix ["fish", "ois", "sheep", "deer", "pox", "itis"]
   def category?(word, "herd", _mode) do
     Enum.any?(@non_inflecting_suffix, &suffix?(word, &1))
   end
@@ -1315,14 +1338,18 @@ defmodule Text.Inflect.En do
     String.replace_suffix(word, suffix, replacement)
   end
 
-  @vowels ["a", "e", "i", "o", "u"]
   defp vowel?(word, pos) do
     String.at(word, pos) in @vowels
   end
 
   defp irregular_noun(word, mode) do
     [modern, classical] = Map.fetch!(@irregular, word)
-    if mode == :modern, do: modern, else: classical
+
+    if mode == :modern do
+      modern
+    else
+      classical
+    end
   end
 
   defp irregular_verb(word) do
@@ -1331,13 +1358,23 @@ defmodule Text.Inflect.En do
 
   defp pronoun(word, mode) do
     [modern, classical] = Map.fetch!(@pronouns, word)
-    if mode == :modern, do: modern, else: classical
+
+    if mode == :modern do
+      modern
+    else
+      classical
+    end
   end
 
   defp personal_possessive(word) do
     Map.fetch!(@personal_possessive, word)
   end
 
-  defp starts_with_upper?(<<char::utf8, _rest::binary>>) when char in ?A..?Z, do: true
-  defp starts_with_upper?(_word), do: false
+  defp starts_with_upper?(<<char::utf8, _rest::binary>>) when char in ?A..?Z do
+    true
+  end
+
+  defp starts_with_upper?(_word) do
+    false
+  end
 end

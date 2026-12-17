@@ -69,7 +69,9 @@ defmodule Text.Language.Classifier.Fasttext.Hash do
     do_hash(binary, @offset_basis)
   end
 
-  defp do_hash(<<>>, h), do: h
+  defp do_hash(<<>>, h) do
+    h
+  end
 
   defp do_hash(<<byte, rest::binary>>, h) do
     sign_extended = sign_extend(byte)
@@ -81,6 +83,11 @@ defmodule Text.Language.Classifier.Fasttext.Hash do
   # Reinterprets a 0..255 byte as `int8` cast to `uint32`. Bytes with the
   # high bit set become 0xFFFFFF80..0xFFFFFFFF after sign extension.
   @compile {:inline, sign_extend: 1}
-  defp sign_extend(byte) when byte < 128, do: byte
-  defp sign_extend(byte), do: @uint32_mask - 256 + byte + 1
+  defp sign_extend(byte) when byte < 128 do
+    byte
+  end
+
+  defp sign_extend(byte) do
+    @uint32_mask - 256 + byte + 1
+  end
 end

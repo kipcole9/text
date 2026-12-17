@@ -104,7 +104,9 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
     end
   end
 
-  def decode(_truncated), do: {:error, :truncated_dictionary_header}
+  def decode(_truncated) do
+    {:error, :truncated_dictionary_header}
+  end
 
   @doc """
   Returns the labels (in file order) with the `__label__` prefix stripped.
@@ -134,10 +136,17 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
     []
   end
 
-  defp strip_label_prefix(@label_prefix <> rest), do: rest
-  defp strip_label_prefix(other), do: other
+  defp strip_label_prefix(@label_prefix <> rest) do
+    rest
+  end
 
-  defp decode_entries(rest, 0, acc), do: {:ok, Enum.reverse(acc), rest}
+  defp strip_label_prefix(other) do
+    other
+  end
+
+  defp decode_entries(rest, 0, acc) do
+    {:ok, Enum.reverse(acc), rest}
+  end
 
   defp decode_entries(binary, remaining, acc) when remaining > 0 do
     with {:ok, word, after_word} <- read_null_terminated(binary),
@@ -160,7 +169,9 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
     {:error, :truncated_entry}
   end
 
-  defp decode_pruneidx(rest, 0, acc), do: {:ok, acc, rest}
+  defp decode_pruneidx(rest, 0, acc) do
+    {:ok, acc, rest}
+  end
 
   defp decode_pruneidx(
          <<first::little-signed-32, second::little-signed-32, rest::binary>>,
@@ -171,7 +182,9 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
     decode_pruneidx(rest, remaining - 1, Map.put(acc, first, second))
   end
 
-  defp decode_pruneidx(_truncated, _remaining, _acc), do: {:error, :truncated_pruneidx}
+  defp decode_pruneidx(_truncated, _remaining, _acc) do
+    {:error, :truncated_pruneidx}
+  end
 
   defp read_null_terminated(binary) do
     case :binary.match(binary, <<0>>) do

@@ -97,14 +97,19 @@ defmodule Mix.Tasks.Text.DownloadLid176 do
     end
   end
 
-  defp format_bytes(bytes) when bytes >= 1_000_000_000,
-    do: :erlang.float_to_binary(bytes / 1_000_000_000, decimals: 2) <> " GB"
+  defp format_bytes(bytes) when bytes >= 1_000_000_000 do
+    :erlang.float_to_binary(bytes / 1_000_000_000, decimals: 2) <> " GB"
+  end
 
-  defp format_bytes(bytes) when bytes >= 1_000_000,
-    do: :erlang.float_to_binary(bytes / 1_000_000, decimals: 2) <> " MB"
+  defp format_bytes(bytes) when bytes >= 1_000_000 do
+    :erlang.float_to_binary(bytes / 1_000_000, decimals: 2) <> " MB"
+  end
 
-  defp format_bytes(bytes) when bytes >= 1_000,
-    do: :erlang.float_to_binary(bytes / 1_000, decimals: 2) <> " KB"
+  defp format_bytes(bytes) when bytes >= 1_000 do
+    :erlang.float_to_binary(bytes / 1_000, decimals: 2) <> " KB"
+  end
 
-  defp format_bytes(bytes), do: "#{bytes} B"
+  defp format_bytes(bytes) do
+    "#{bytes} B"
+  end
 end

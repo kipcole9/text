@@ -279,27 +279,56 @@ defmodule Text.WordCloud.Layout do
   # the tangent of the underlying Archimedean spiral.
   defp spiral_rotation(x, y, cx, cy) do
     degrees = :math.atan2(y - cy, x - cx) * 180.0 / :math.pi() + 90.0
-    degrees = if degrees > 180.0, do: degrees - 360.0, else: degrees
+
+    degrees =
+      if degrees > 180.0 do
+        degrees - 360.0
+      else
+        degrees
+      end
+
     clamp_legible(degrees)
   end
 
   # Words rotated past ±90° read upside-down. Reflect angles in those
   # ranges through 180° so every word still reads left-to-right while
   # preserving the radial alignment to within ±90° of the spoke.
-  defp clamp_legible(degrees) when degrees > 90.0, do: degrees - 180.0
-  defp clamp_legible(degrees) when degrees < -90.0, do: degrees + 180.0
-  defp clamp_legible(degrees), do: degrees
+  defp clamp_legible(degrees) when degrees > 90.0 do
+    degrees - 180.0
+  end
+
+  defp clamp_legible(degrees) when degrees < -90.0 do
+    degrees + 180.0
+  end
+
+  defp clamp_legible(degrees) do
+    degrees
+  end
 
   # ---- bounding box rotation -------------------------------------------
 
   # For axis-aligned collision testing, a rotated box is approximated by
   # its axis-aligned bounding box (AABB). For the common 0/±90/±30 cases
   # this is conservative but produces visually-pleasing layouts.
-  defp rotated_box(w, h, 0), do: {w, h}
-  defp rotated_box(w, h, 180), do: {w, h}
-  defp rotated_box(w, h, 90), do: {h, w}
-  defp rotated_box(w, h, -90), do: {h, w}
-  defp rotated_box(w, h, 270), do: {h, w}
+  defp rotated_box(w, h, 0) do
+    {w, h}
+  end
+
+  defp rotated_box(w, h, 180) do
+    {w, h}
+  end
+
+  defp rotated_box(w, h, 90) do
+    {h, w}
+  end
+
+  defp rotated_box(w, h, -90) do
+    {h, w}
+  end
+
+  defp rotated_box(w, h, 270) do
+    {h, w}
+  end
 
   defp rotated_box(w, h, degrees) do
     rad = degrees * :math.pi() / 180.0

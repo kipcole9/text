@@ -119,9 +119,9 @@ defmodule Text.DistanceTest do
     end
 
     test "is nil on length mismatch" do
-      assert Distance.hamming("abc", "abcd") == nil
-      assert Distance.hamming("abcd", "abc") == nil
-      assert Distance.hamming("", "a") == nil
+      assert is_nil(Distance.hamming("abc", "abcd"))
+      assert is_nil(Distance.hamming("abcd", "abc"))
+      assert is_nil(Distance.hamming("", "a"))
     end
 
     test "operates on graphemes" do
@@ -302,8 +302,8 @@ defmodule Text.DistanceTest do
     test "a pair with a string that is not valid UTF-8 has no distance" do
       for invalid <- [nil, 1, 1.5, :x, %{}, {:a}, ~c"ab", [], <<0xFF, 0xFE>>],
           distance <- @distances do
-        assert apply(Distance, distance, [invalid, "ab"]) == nil
-        assert apply(Distance, distance, ["ab", invalid]) == nil
+        assert is_nil(apply(Distance, distance, [invalid, "ab"]))
+        assert is_nil(apply(Distance, distance, ["ab", invalid]))
       end
     end
 

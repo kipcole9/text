@@ -10,6 +10,50 @@ defmodule Text.Inflect.En.Singularize do
   @inflections File.read!(@saved_data_path)
                |> :erlang.binary_to_term()
 
+  # Greek/Latin -es/-ces/-xes plurals (analyses → analysis, axes → axis,
+  # appendices → appendix). Conservative: only fires when stripping the
+  # plural suffix yields a known classical singular.
+  @classical_is_es_plurals for(
+                             w <- Text.Inflect.En.Helpers.ides_pattern(),
+                             String.ends_with?(w, "is"),
+                             do: String.replace_suffix(w, "is", "es")
+                           )
+                           |> MapSet.new()
+
+  # Category-driven classical rules. Actions are `:keep`, `{:replace,
+  # from, to}`, or `{:append, chars}`.
+  @classical_category_rules [
+    {"-en", "-ina", {:replace, "en", "ina"}},
+    {"-a", "-ata", {:append, "ta"}},
+    {"-is", "-ides", {:replace, "is", "ides"}},
+    {"-us", "-i", {:replace, "us", "i"}},
+    {"-us", "-us", :keep},
+    {"-o", "-i", {:replace, "o", "i"}},
+    {"-", "-i", {:append, "i"}},
+    {"-", "-im", {:append, "im"}}
+  ]
+
+  @ves_to_f_suffixes ~w(alves elves olves arves deaves)
+
+  @ves_to_fe_suffixes ~w(nives lives wives)
+
+  @generals @inflections
+            |> Map.get("a26")
+
+  # Ordered rules for third_person_singular?/1. Each rule is
+  # `{suffix, action}` where action is `:keep`, `{:replace, from, to}`,
+  # or `{:append, chars}`. Order matters: `ss` must precede `s`.
+  @third_person_rules [
+    {"ch", {:replace, "ch", "ches"}},
+    {"sh", {:replace, "sh", "shes"}},
+    {"ss", :keep},
+    {"s", {:append, "ses"}},
+    {"x", {:append, "xes"}},
+    {"zz", {:replace, "zz", "zzes"}},
+    {"y", {:replace, "y", "ies"}},
+    {"o", {:replace, "o", "oes"}}
+  ]
+
   @doc false
   def inflections do
     Text.Inflect.En.Singularize.inflections()
@@ -97,16 +141,6 @@ defmodule Text.Inflect.En.Singularize do
     end
   end
 
-  # Greek/Latin -es/-ces/-xes plurals (analyses → analysis, axes → axis,
-  # appendices → appendix). Conservative: only fires when stripping the
-  # plural suffix yields a known classical singular.
-  @classical_is_es_plurals for(
-                             w <- Text.Inflect.En.Helpers.ides_pattern(),
-                             String.ends_with?(w, "is"),
-                             do: String.replace_suffix(w, "is", "es")
-                           )
-                           |> MapSet.new()
-
   def classical_is_plural?(word, _mode) do
     if word in @classical_is_es_plurals do
       String.replace_suffix(word, "es", "is")
@@ -187,28 +221,25 @@ defmodule Text.Inflect.En.Singularize do
     end
   end
 
-  # Category-driven classical rules. Actions are `:keep`, `{:replace,
-  # from, to}`, or `{:append, chars}`.
-  @classical_category_rules [
-    {"-en", "-ina", {:replace, "en", "ina"}},
-    {"-a", "-ata", {:append, "ta"}},
-    {"-is", "-ides", {:replace, "is", "ides"}},
-    {"-us", "-i", {:replace, "us", "i"}},
-    {"-us", "-us", :keep},
-    {"-o", "-i", {:replace, "o", "i"}},
-    {"-", "-i", {:append, "i"}},
-    {"-", "-im", {:append, "im"}}
-  ]
-
   defp classical_by_category(word, mode) do
     Enum.find_value(@classical_category_rules, fn {from, to, action} ->
-      if category?(word, from, to, mode), do: apply_classical_action(word, action)
+      if category?(word, from, to, mode) do
+        apply_classical_action(word, action)
+      end
     end)
   end
 
-  defp apply_classical_action(word, :keep), do: word
-  defp apply_classical_action(word, {:replace, from, to}), do: replace_suffix(word, from, to)
-  defp apply_classical_action(word, {:append, chars}), do: word <> chars
+  defp apply_classical_action(word, :keep) do
+    word
+  end
+
+  defp apply_classical_action(word, {:replace, from, to}) do
+    replace_suffix(word, from, to)
+  end
+
+  defp apply_classical_action(word, {:append, chars}) do
+    word <> chars
+  end
 
   # Singularize is the INVERSE of this
   # The suffixes -ch, -sh, and -ss all take -es in the plural (churches, classes, etc)...
@@ -238,9 +269,6 @@ defmodule Text.Inflect.En.Singularize do
   #
   #         if suffix(-[nlw]ife),
   #                 return inflection(-fe,-ves)
-
-  @ves_to_f_suffixes ~w(alves elves olves arves deaves)
-  @ves_to_fe_suffixes ~w(nives lives wives)
 
   def ves_plural?(word, _mode) do
     cond do
@@ -328,12 +356,11 @@ defmodule Text.Inflect.En.Singularize do
   #         if the word is of the form: "<word> <preposition> <words>",
   #                 return "<plural of word> <preposition> <words>"
 
-  @generals @inflections
-            |> Map.get("a26")
-
   for general <- @generals do
     def general?(unquote(general) <> suffix, _mode) do
-      if suffix?(suffix, "ls"), do: unquote(general) <> replace_suffix(suffix, "ls", "l")
+      if suffix?(suffix, "ls") do
+        unquote(general) <> replace_suffix(suffix, "ls", "l")
+      end
     end
   end
 
@@ -405,7 +432,9 @@ defmodule Text.Inflect.En.Singularize do
   end
 
   defp regular_singular_trim_s(word) do
-    if suffix?(word, "s"), do: replace_suffix(word, "s", "")
+    if suffix?(word, "s") do
+      replace_suffix(word, "s", "")
+    end
   end
 
   # Check if the verb is being used as an auxiliary and has a known irregular inflection (has seen,
@@ -435,29 +464,25 @@ defmodule Text.Inflect.En.Singularize do
   #         if suffix(-ies),     return inflection(-ies,-y)
   #         if suffix(-oes),     return inflection(-oes,-o)
 
-  # Ordered rules for third_person_singular?/1. Each rule is
-  # `{suffix, action}` where action is `:keep`, `{:replace, from, to}`,
-  # or `{:append, chars}`. Order matters: `ss` must precede `s`.
-  @third_person_rules [
-    {"ch", {:replace, "ch", "ches"}},
-    {"sh", {:replace, "sh", "shes"}},
-    {"ss", :keep},
-    {"s", {:append, "ses"}},
-    {"x", {:append, "xes"}},
-    {"zz", {:replace, "zz", "zzes"}},
-    {"y", {:replace, "y", "ies"}},
-    {"o", {:replace, "o", "oes"}}
-  ]
-
   def third_person_singular?(word) do
     Enum.find_value(@third_person_rules, fn {suffix, action} ->
-      if suffix?(word, suffix), do: apply_third_person_action(word, action)
+      if suffix?(word, suffix) do
+        apply_third_person_action(word, action)
+      end
     end)
   end
 
-  defp apply_third_person_action(word, :keep), do: word
-  defp apply_third_person_action(word, {:replace, from, to}), do: replace_suffix(word, from, to)
-  defp apply_third_person_action(word, {:append, chars}), do: word <> chars
+  defp apply_third_person_action(word, :keep) do
+    word
+  end
+
+  defp apply_third_person_action(word, {:replace, from, to}) do
+    replace_suffix(word, from, to)
+  end
+
+  defp apply_third_person_action(word, {:append, chars}) do
+    word <> chars
+  end
 
   # Singularize is the INVERSE of this
   # NOTE that this is implemented in third_person_singular?/1 above

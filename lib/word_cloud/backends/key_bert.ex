@@ -97,17 +97,19 @@ defmodule Text.WordCloud.Backends.KeyBERT do
         |> Enum.sort_by(fn {_t, count, _kind} -> -count end)
         |> Enum.take(pool_size)
 
-      if candidates == [] do
-        []
-      else
-        score_candidates(input_text(input), candidates, options)
+      case candidates do
+        [] -> []
+        [_ | _] -> score_candidates(input_text(input), candidates, options)
       end
     end
 
     defp score_candidates(text, candidates, options) do
       serving = resolve_serving(options)
 
-      doc_embedding = embed!(serving, [text]) |> hd()
+      doc_embedding =
+        embed!(serving, [text])
+        |> hd()
+
       candidate_texts = Enum.map(candidates, fn {tokens, _c, _k} -> Enum.join(tokens, " ") end)
       candidate_embeddings = embed!(serving, candidate_texts)
 
@@ -125,22 +127,26 @@ defmodule Text.WordCloud.Backends.KeyBERT do
     # ---- internal: serving cache --------------------------------------
 
     defp resolve_serving(options) do
-      case Keyword.get(options, :serving) do
-        nil ->
-          model = Keyword.get(options, :model, @default_model)
-          cache_key = {{__MODULE__, :serving}, model}
+      serving = Keyword.get(options, :serving)
 
-          case Text.Cache.fetch(cache_key) do
-            {:ok, serving} ->
-              serving
+      if is_nil(serving) do
+        model = Keyword.get(options, :model, @default_model)
+        cached_serving(model, options)
+      else
+        serving
+      end
+    end
 
-            :error ->
-              serving = build_serving(model, options)
-              Text.Cache.put(cache_key, serving)
-              serving
-          end
+    defp cached_serving(model, options) do
+      cache_key = {{__MODULE__, :serving}, model}
 
-        serving ->
+      case Text.Cache.fetch(cache_key) do
+        {:ok, serving} ->
+          serving
+
+        :error ->
+          serving = build_serving(model, options)
+          Text.Cache.put(cache_key, serving)
           serving
       end
     end
@@ -162,7 +168,11 @@ defmodule Text.WordCloud.Backends.KeyBERT do
     end
 
     defp default_defn_options do
-      if Code.ensure_loaded?(EXLA), do: [compiler: EXLA], else: []
+      if Code.ensure_loaded?(EXLA) do
+        [compiler: EXLA]
+      else
+        []
+      end
     end
 
     # ---- internal: embedding + similarity -----------------------------
@@ -173,12 +183,32 @@ defmodule Text.WordCloud.Backends.KeyBERT do
     end
 
     defp cosine_similarity(a, b) do
-      dot = a |> Nx.dot(b) |> Nx.to_number()
-      norm_a = a |> Nx.pow(2) |> Nx.sum() |> Nx.sqrt() |> Nx.to_number()
-      norm_b = b |> Nx.pow(2) |> Nx.sum() |> Nx.sqrt() |> Nx.to_number()
+      dot =
+        a
+        |> Nx.dot(b)
+        |> Nx.to_number()
+
+      norm_a =
+        a
+        |> Nx.pow(2)
+        |> Nx.sum()
+        |> Nx.sqrt()
+        |> Nx.to_number()
+
+      norm_b =
+        b
+        |> Nx.pow(2)
+        |> Nx.sum()
+        |> Nx.sqrt()
+        |> Nx.to_number()
+
       denom = norm_a * norm_b
 
-      if denom == 0.0, do: 0.0, else: dot / denom
+      if denom == 0.0 do
+        0.0
+      else
+        dot / denom
+      end
     end
 
     defp input_text(input) do

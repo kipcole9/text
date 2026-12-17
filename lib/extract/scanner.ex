@@ -235,7 +235,10 @@ defmodule Text.Extract.Scanner do
 
   Concatenating every element's content reproduces `text` byte-for-byte:
 
-      text == scan(text) |> Enum.map_join(&content/1)
+      text ==
+        text
+        |> scan()
+        |> Enum.map_join(&content/1)
 
   This shape is the building block for everything else in
   `Text.Extract`. `Text.Extract.urls/2` filters for `:url` and
@@ -325,7 +328,11 @@ defmodule Text.Extract.Scanner do
 
   # `twitter_quirks: true` selects the legacy body class, where CJK and format characters end a URL.
   defp url_regex(options) do
-    if Keyword.get(options, :twitter_quirks, false), do: @url_regex_twitter, else: @url_regex
+    if Keyword.get(options, :twitter_quirks, false) do
+      @url_regex_twitter
+    else
+      @url_regex
+    end
   end
 
   # ---- candidate finding ----------------------------------------------
@@ -334,7 +341,11 @@ defmodule Text.Extract.Scanner do
     Regex.scan(regex, text, return: :index, capture: :first)
     |> Enum.flat_map(fn
       [{start, len}] ->
-        if valid_preceding_byte?(text, start), do: [{kind, {start, len}}], else: []
+        if valid_preceding_byte?(text, start) do
+          [{kind, {start, len}}]
+        else
+          []
+        end
 
       _ ->
         []
@@ -351,21 +362,43 @@ defmodule Text.Extract.Scanner do
     {acc, cursor} =
       Enum.reduce(matches, {[], 0}, fn {kind, {start, len}}, {acc, pos} ->
         gap = start - pos
-        acc = if gap > 0, do: [{:text, binary_part(text, pos, gap)} | acc], else: acc
+
+        acc =
+          if gap > 0 do
+            [{:text, binary_part(text, pos, gap)} | acc]
+          else
+            acc
+          end
+
         candidate = binary_part(text, start, len)
         {[{kind, candidate, {start, len}} | acc], start + len}
       end)
 
     tail_size = byte_size(text) - cursor
-    acc = if tail_size > 0, do: [{:text, binary_part(text, cursor, tail_size)} | acc], else: acc
+
+    acc =
+      if tail_size > 0 do
+        [{:text, binary_part(text, cursor, tail_size)} | acc]
+      else
+        acc
+      end
 
     case Enum.reverse(acc) do
-      [] -> if text == "", do: [], else: [{:text, text}]
-      list -> list
+      [] ->
+        if text == "" do
+          []
+        else
+          [{:text, text}]
+        end
+
+      list ->
+        list
     end
   end
 
-  defp valid_preceding_byte?(_text, 0), do: true
+  defp valid_preceding_byte?(_text, 0) do
+    true
+  end
 
   defp valid_preceding_byte?(text, start) do
     case :binary.at(text, start - 1) do

@@ -26,7 +26,7 @@ defmodule Text.WordFreqTest do
 
   test "rank/2 — 'the' is most frequent" do
     assert WordFreq.rank("the") == 1
-    assert WordFreq.rank("zzzznotaword") == nil
+    assert is_nil(WordFreq.rank("zzzznotaword"))
   end
 
   test "top/2 returns descending order" do
@@ -46,7 +46,7 @@ defmodule Text.WordFreqTest do
     assert WordFreq.count("hello", language: language) == 0
     assert WordFreq.frequency("hello", language: language) == 0.0
     assert WordFreq.zipf("hello", language: language) == 0.0
-    assert WordFreq.rank("hello", language: language) == nil
+    assert is_nil(WordFreq.rank("hello", language: language))
     assert WordFreq.top(5, language: language) == []
     assert WordFreq.vocabulary_size(language: language) == 0
   end
@@ -92,7 +92,7 @@ defmodule Text.WordFreqTest do
         assert WordFreq.count(word) == 0
         assert WordFreq.frequency(word) == 0.0
         assert WordFreq.zipf(word) == 0.0
-        assert WordFreq.rank(word) == nil
+        assert is_nil(WordFreq.rank(word))
       end
     end
 

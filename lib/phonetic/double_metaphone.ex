@@ -174,10 +174,16 @@ defmodule Text.Phonetic.DoubleMetaphone do
     |> Enum.filter(fn c -> c >= ?A and c <= ?Z end)
   end
 
-  defp maybe_truncate(code, nil), do: code
+  defp maybe_truncate(code, nil) do
+    code
+  end
 
   defp maybe_truncate(code, n) when is_integer(n) and n > 0 do
-    if String.length(code) > n, do: String.slice(code, 0, n), else: code
+    if String.length(code) > n do
+      String.slice(code, 0, n)
+    else
+      code
+    end
   end
 
   ## ── walker ────────────────────────────────────────────────────────
@@ -214,8 +220,12 @@ defmodule Text.Phonetic.DoubleMetaphone do
     state = loop(state)
 
     {
-      state.primary |> Enum.reverse() |> List.to_string(),
-      state.alternate |> Enum.reverse() |> List.to_string()
+      state.primary
+      |> Enum.reverse()
+      |> List.to_string(),
+      state.alternate
+      |> Enum.reverse()
+      |> List.to_string()
     }
   end
 
@@ -241,9 +251,10 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
   # Initial 'X' in names like "Xavier" is pronounced 'S'.
   defp handle_initial_x_to_s(state) do
-    case at(state, 0) do
-      ?X -> %{state | primary: [?S], alternate: [?S], position: 1}
-      _ -> state
+    if at(state, 0) == ?X do
+      %{state | primary: [?S], alternate: [?S], position: 1}
+    else
+      state
     end
   end
 
@@ -251,7 +262,9 @@ defmodule Text.Phonetic.DoubleMetaphone do
   # surrounding context), emits one or more characters into both the
   # primary and alternate codes (or branches them), and returns the
   # advanced state.
-  defp loop(%{position: pos, length: len} = state) when pos >= len, do: state
+  defp loop(%{position: pos, length: len} = state) when pos >= len do
+    state
+  end
 
   defp loop(state) do
     state
@@ -266,7 +279,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
   defp step(%{position: 0} = state) do
     case at(state, 0) do
       c when c in [?A, ?E, ?I, ?O, ?U, ?Y] ->
-        emit(state, ~c"A") |> advance(1)
+        emit(state, ~c"A")
+        |> advance(1)
 
       _ ->
         consonant(state)
@@ -339,23 +353,51 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
   defp rule_b(state) do
     # B → P; double BB collapses
-    skip = if at(state, state.position + 1) == ?B, do: 2, else: 1
-    emit(state, ~c"P") |> advance(skip)
+    skip =
+      if at(state, state.position + 1) == ?B do
+        2
+      else
+        1
+      end
+
+    emit(state, ~c"P")
+    |> advance(skip)
   end
 
   defp rule_f(state) do
-    skip = if at(state, state.position + 1) == ?F, do: 2, else: 1
-    emit(state, ~c"F") |> advance(skip)
+    skip =
+      if at(state, state.position + 1) == ?F do
+        2
+      else
+        1
+      end
+
+    emit(state, ~c"F")
+    |> advance(skip)
   end
 
   defp rule_k(state) do
-    skip = if at(state, state.position + 1) == ?K, do: 2, else: 1
-    emit(state, ~c"K") |> advance(skip)
+    skip =
+      if at(state, state.position + 1) == ?K do
+        2
+      else
+        1
+      end
+
+    emit(state, ~c"K")
+    |> advance(skip)
   end
 
   defp rule_l(state) do
-    skip = if at(state, state.position + 1) == ?L, do: 2, else: 1
-    emit(state, ~c"L") |> advance(skip)
+    skip =
+      if at(state, state.position + 1) == ?L do
+        2
+      else
+        1
+      end
+
+    emit(state, ~c"L")
+    |> advance(skip)
   end
 
   defp rule_m(state) do
@@ -376,12 +418,20 @@ defmodule Text.Phonetic.DoubleMetaphone do
           1
       end
 
-    emit(state, ~c"M") |> advance(skip)
+    emit(state, ~c"M")
+    |> advance(skip)
   end
 
   defp rule_n(state) do
-    skip = if at(state, state.position + 1) == ?N, do: 2, else: 1
-    emit(state, ~c"N") |> advance(skip)
+    skip =
+      if at(state, state.position + 1) == ?N do
+        2
+      else
+        1
+      end
+
+    emit(state, ~c"N")
+    |> advance(skip)
   end
 
   defp rule_p(state) do
@@ -391,19 +441,29 @@ defmodule Text.Phonetic.DoubleMetaphone do
       # Silent P in PH at start ("phone" → F handled by F-cluster path; here
       # within a word "ph" → F.)
       next == ?H ->
-        emit(state, ~c"F") |> advance(2)
+        emit(state, ~c"F")
+        |> advance(2)
 
       next == ?P ->
-        emit(state, ~c"P") |> advance(2)
+        emit(state, ~c"P")
+        |> advance(2)
 
       true ->
-        emit(state, ~c"P") |> advance(1)
+        emit(state, ~c"P")
+        |> advance(1)
     end
   end
 
   defp rule_q(state) do
-    skip = if at(state, state.position + 1) == ?Q, do: 2, else: 1
-    emit(state, ~c"K") |> advance(skip)
+    skip =
+      if at(state, state.position + 1) == ?Q do
+        2
+      else
+        1
+      end
+
+    emit(state, ~c"K")
+    |> advance(skip)
   end
 
   defp rule_r(state) do
@@ -412,7 +472,13 @@ defmodule Text.Phonetic.DoubleMetaphone do
     # very end and the word isn't Slavo-Germanic.
     pos = state.position
     last_index = state.length - 1
-    skip = if at(state, pos + 1) == ?R, do: 2, else: 1
+
+    skip =
+      if at(state, pos + 1) == ?R do
+        2
+      else
+        1
+      end
 
     drop_final_r? =
       pos == last_index and not state.slavo_germanic? and
@@ -421,15 +487,24 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
     if drop_final_r? do
       # Drop primary, emit on alternate so French / English coexist
-      %{state | alternate: [?R | state.alternate]} |> advance(skip)
+      %{state | alternate: [?R | state.alternate]}
+      |> advance(skip)
     else
-      emit(state, ~c"R") |> advance(skip)
+      emit(state, ~c"R")
+      |> advance(skip)
     end
   end
 
   defp rule_v(state) do
-    skip = if at(state, state.position + 1) == ?V, do: 2, else: 1
-    emit(state, ~c"F") |> advance(skip)
+    skip =
+      if at(state, state.position + 1) == ?V do
+        2
+      else
+        1
+      end
+
+    emit(state, ~c"F")
+    |> advance(skip)
   end
 
   defp rule_x(state) do
@@ -441,8 +516,15 @@ defmodule Text.Phonetic.DoubleMetaphone do
     if pos == last_index and at(state, pos - 1) == ?U and at(state, pos - 2) in [?A, ?O] do
       advance(state, 1)
     else
-      skip = if at(state, pos + 1) in [?C, ?X], do: 2, else: 1
-      emit(state, ~c"KS") |> advance(skip)
+      skip =
+        if at(state, pos + 1) in [?C, ?X] do
+          2
+        else
+          1
+        end
+
+      emit(state, ~c"KS")
+      |> advance(skip)
     end
   end
 
@@ -480,9 +562,11 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
     if slice(state, pos, 4) in [~c"SHEI", ~c"SHOL"] or
          slice(state, pos, 5) in [~c"SHEIM", ~c"SHOEK", ~c"SHOLM"] do
-      emit(state, ~c"S") |> advance(2)
+      emit(state, ~c"S")
+      |> advance(2)
     else
-      emit(state, ~c"X") |> advance(2)
+      emit(state, ~c"X")
+      |> advance(2)
     end
   end
 
@@ -507,12 +591,14 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
       # SS or default
       next == ?S ->
-        emit(state, ~c"S") |> advance(2)
+        emit(state, ~c"S")
+        |> advance(2)
 
       # Final S after AI/OI is silent in French ("Vasquez", "Lapointe") —
       # keep simple: emit S
       true ->
-        emit(state, ~c"S") |> advance(1)
+        emit(state, ~c"S")
+        |> advance(1)
     end
   end
 
@@ -520,7 +606,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
   # elsewhere.
   defp rule_s_sio(state) do
     if state.slavo_germanic? do
-      emit(state, ~c"S") |> advance(3)
+      emit(state, ~c"S")
+      |> advance(3)
     else
       %{state | primary: [?S | state.primary], alternate: [?X | state.alternate]}
       |> advance(3)
@@ -545,10 +632,12 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
       # SCI / SCE / SCY → S
       next2 in [?I, ?E, ?Y] ->
-        emit(state, ~c"S") |> advance(3)
+        emit(state, ~c"S")
+        |> advance(3)
 
       true ->
-        emit(state, ~c"SK") |> advance(2)
+        emit(state, ~c"SK")
+        |> advance(2)
     end
   end
 
@@ -567,7 +656,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
         (next4 in [?R, ?L, ?N, ?M, ?T] or
            next5 in [?R, ?L, ?N, ?M, ?T]) and
           not german_sch_exception?(state) ->
-        emit(state, ~c"SK") |> advance(3)
+        emit(state, ~c"SK")
+        |> advance(3)
 
       # SCH at start followed by a Germanic consonant cluster
       # ("Schmidt", "Schneider", "Schwartz") → X primary, S alternate.
@@ -591,7 +681,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # TIA / TION → X / S
       next == ?I and next2 in [?A, ?O] ->
-        emit(state, ~c"X") |> advance(3)
+        emit(state, ~c"X")
+        |> advance(3)
 
       # TH → 0 (theta), with T alternate for Germanic forms
       next == ?H ->
@@ -603,10 +694,12 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
       # TT / TD → T
       next in [?T, ?D] ->
-        emit(state, ~c"T") |> advance(2)
+        emit(state, ~c"T")
+        |> advance(2)
 
       true ->
-        emit(state, ~c"T") |> advance(1)
+        emit(state, ~c"T")
+        |> advance(1)
     end
   end
 
@@ -618,11 +711,13 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # THOMAS, THAMES, etc. — T sound only (Greek-derived)
       next2 in [?A, ?O] and prev not in [?A, ?E, ?I, ?O, ?U, ?Y] ->
-        emit(state, ~c"T") |> advance(2)
+        emit(state, ~c"T")
+        |> advance(2)
 
       # Germanic / Slavic: T primary, 0 alternate
       state.slavo_germanic? ->
-        emit(state, ~c"T") |> advance(2)
+        emit(state, ~c"T")
+        |> advance(2)
 
       # English default: 0 (theta) primary, T alternate
       true ->
@@ -642,12 +737,14 @@ defmodule Text.Phonetic.DoubleMetaphone do
           %{state | primary: [?H | state.primary], alternate: [?J | state.alternate]}
           |> advance(4)
         else
-          emit(state, ~c"J") |> advance(1)
+          emit(state, ~c"J")
+          |> advance(1)
         end
 
       # JJ → J
       next == ?J ->
-        emit(state, ~c"J") |> advance(2)
+        emit(state, ~c"J")
+        |> advance(2)
 
       true ->
         # Spanish/French start, English default
@@ -655,7 +752,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
           %{state | primary: [?J | state.primary], alternate: [?A | state.alternate]}
           |> advance(1)
         else
-          emit(state, ~c"J") |> advance(1)
+          emit(state, ~c"J")
+          |> advance(1)
         end
     end
   end
@@ -682,10 +780,12 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
       # Polish/Slavic -WSKI / -WSKY / -WICZ: emit TS or KS
       pos == state.length - 1 and at(state, pos - 1) in [?A, ?E, ?I, ?O, ?U, ?Y] ->
-        emit(state, ~c"F") |> advance(1)
+        emit(state, ~c"F")
+        |> advance(1)
 
       slice(state, pos, 4) in [~c"WICZ", ~c"WITZ"] ->
-        emit(state, ~c"TSKS") |> advance(4)
+        emit(state, ~c"TSKS")
+        |> advance(4)
 
       true ->
         # Silent
@@ -701,14 +801,28 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # ZH → J (Slavic transliteration)
       next == ?H ->
-        emit(state, ~c"J") |> advance(2)
+        emit(state, ~c"J")
+        |> advance(2)
 
       next in [?Z, ?O, ?I, ?A] and (pos > 0 or state.slavo_germanic?) ->
         %{state | primary: [?S | state.primary], alternate: [?T, ?S | state.alternate]}
-        |> advance(if next == ?Z, do: 2, else: 1)
+        |> advance(
+          if next == ?Z do
+            2
+          else
+            1
+          end
+        )
 
       true ->
-        emit(state, ~c"S") |> advance(if next == ?Z, do: 2, else: 1)
+        emit(state, ~c"S")
+        |> advance(
+          if next == ?Z do
+            2
+          else
+            1
+          end
+        )
     end
   end
 
@@ -719,14 +833,17 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # DGE / DGI / DGY at the start of a syllable → J
       next == ?G and next2 in [?E, ?I, ?Y] ->
-        emit(state, ~c"J") |> advance(3)
+        emit(state, ~c"J")
+        |> advance(3)
 
       # DT or DD → T (one)
       next in [?T, ?D] ->
-        emit(state, ~c"T") |> advance(2)
+        emit(state, ~c"T")
+        |> advance(2)
 
       true ->
-        emit(state, ~c"T") |> advance(1)
+        emit(state, ~c"T")
+        |> advance(1)
     end
   end
 
@@ -745,7 +862,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # Various Germanic patterns: -CKEN- (Bicker), -CHIA-/-CKIA- (Sicilian)
       germanic_chi?(state) ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
 
       # CH at start
       pos == 0 and next == ?H ->
@@ -782,7 +900,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
     cond do
       pos == 0 and next == ?A and next2 == ?E and next3 == ?S ->
-        emit(state, ~c"S") |> advance(2)
+        emit(state, ~c"S")
+        |> advance(2)
 
       next == ?Z and at(state, pos - 2) != ?W ->
         %{state | primary: [?S | state.primary], alternate: [?X | state.alternate]}
@@ -802,7 +921,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # CIA → X (Italian, "Garcia", "Marcia")
       next == ?I and next2 == ?A ->
-        emit(state, ~c"X") |> advance(3)
+        emit(state, ~c"X")
+        |> advance(3)
 
       # CC double — many sub-rules
       next == ?C and not (pos == 1 and at(state, 0) == ?M) ->
@@ -810,7 +930,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
       # CK / CG / CQ → K
       next in [?K, ?G, ?Q] ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
 
       true ->
         nil
@@ -836,7 +957,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
       %{state | primary: [?S | state.primary], alternate: [?X | state.alternate]}
       |> advance(2)
     else
-      emit(state, ~c"S") |> advance(2)
+      emit(state, ~c"S")
+      |> advance(2)
     end
   end
 
@@ -853,8 +975,15 @@ defmodule Text.Phonetic.DoubleMetaphone do
          at(state, pos - 2) == ?M do
       advance(state, 1)
     else
-      skip = if next in [?C, ?K, ?Q] and next2 not in [?I, ?E], do: 2, else: 1
-      emit(state, ~c"K") |> advance(skip)
+      skip =
+        if next in [?C, ?K, ?Q] and next2 not in [?I, ?E] do
+          2
+        else
+          1
+        end
+
+      emit(state, ~c"K")
+      |> advance(skip)
     end
   end
 
@@ -866,7 +995,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # CHARACTER, CHAOS, CHEMICAL, CHIRO… → K only
       ch_to_k_initial?(state) ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
 
       # CHE / CHI followed by something that isn't a typical English
       # cluster — also lean K
@@ -886,11 +1016,13 @@ defmodule Text.Phonetic.DoubleMetaphone do
     cond do
       # ARCH..., ORCHESTRA, ORCHID
       arch_orch?(state) ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
 
       # SCHism / SCHool / SCHooner — handled in S rule, not here
       pos > 0 and at(state, pos - 1) == ?S ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
 
       # MCHale, MCHugh, etc.
       pos > 0 and at(state, pos - 1) == ?M ->
@@ -912,12 +1044,15 @@ defmodule Text.Phonetic.DoubleMetaphone do
     if next2 in [?I, ?E, ?Y] and not (next2 == ?E and next3 == ?E) do
       # CCIA → X (Italian "Boccaccio" handled later)
       if next2 == ?I and next3 == ?A do
-        emit(state, ~c"X") |> advance(3)
+        emit(state, ~c"X")
+        |> advance(3)
       else
-        emit(state, ~c"KS") |> advance(2)
+        emit(state, ~c"KS")
+        |> advance(2)
       end
     else
-      emit(state, ~c"K") |> advance(2)
+      emit(state, ~c"K")
+      |> advance(2)
     end
   end
 
@@ -947,23 +1082,45 @@ defmodule Text.Phonetic.DoubleMetaphone do
   end
 
   # CH followed by another consonant (or Y): CHRIST, CHYLE, CHLORINE, ...
-  defp ch_consonant_follow?(next2), do: next2 in [?H, ?R, ?L, ?M, ?N, ?Y]
+  defp ch_consonant_follow?(next2) do
+    next2 in [?H, ?R, ?L, ?M, ?N, ?Y]
+  end
 
   # CHARA... (CHARACTER, CHARADE)
-  defp ch_ara_pattern?(?A, ?R, ?A), do: true
-  defp ch_ara_pattern?(_, _, _), do: false
+  defp ch_ara_pattern?(?A, ?R, ?A) do
+    true
+  end
+
+  defp ch_ara_pattern?(_, _, _) do
+    false
+  end
 
   # CHOR + not (I|E): CHOREO, CHORUS
-  defp ch_or_pattern?(?O, ?R, next4), do: next4 not in [?I, ?E]
-  defp ch_or_pattern?(_, _, _), do: false
+  defp ch_or_pattern?(?O, ?R, next4) do
+    next4 not in [?I, ?E]
+  end
+
+  defp ch_or_pattern?(_, _, _) do
+    false
+  end
 
   # CHAOS
-  defp ch_aos_pattern?(?A, ?O, ?S), do: true
-  defp ch_aos_pattern?(_, _, _), do: false
+  defp ch_aos_pattern?(?A, ?O, ?S) do
+    true
+  end
+
+  defp ch_aos_pattern?(_, _, _) do
+    false
+  end
 
   # CHIA / CHIO: Italian and Greek roots
-  defp ch_io_ia_pattern?(?I, third), do: third in [?A, ?O]
-  defp ch_io_ia_pattern?(_, _), do: false
+  defp ch_io_ia_pattern?(?I, third) do
+    third in [?A, ?O]
+  end
+
+  defp ch_io_ia_pattern?(_, _) do
+    false
+  end
 
   # ARCH or ORCH at the start, where the CH is hard.
   defp arch_orch?(state) do
@@ -1009,14 +1166,16 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
     cond do
       pos == 0 ->
-        emit(state, ~c"N") |> advance(2)
+        emit(state, ~c"N")
+        |> advance(2)
 
       not state.slavo_germanic? ->
         %{state | primary: [?N, ?K | state.primary], alternate: [?N | state.alternate]}
         |> advance(2)
 
       true ->
-        emit(state, ~c"K") |> advance(1)
+        emit(state, ~c"K")
+        |> advance(1)
     end
   end
 
@@ -1033,7 +1192,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
         |> advance(2)
 
       initial_hard_g?(state, next) ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
 
       gier_ending?(state, next) ->
         %{state | primary: [?K | state.primary], alternate: [?J | state.alternate]}
@@ -1063,9 +1223,16 @@ defmodule Text.Phonetic.DoubleMetaphone do
   # Soft-G, GG double, or default single G.
   defp rule_g_soft_or_default(state, next) do
     cond do
-      next in [?E, ?I, ?Y] -> rule_g_soft(state)
-      next == ?G -> emit(state, ~c"K") |> advance(2)
-      true -> emit(state, ~c"K") |> advance(1)
+      next in [?E, ?I, ?Y] ->
+        rule_g_soft(state)
+
+      next == ?G ->
+        emit(state, ~c"K")
+        |> advance(2)
+
+      true ->
+        emit(state, ~c"K")
+        |> advance(1)
     end
   end
 
@@ -1073,7 +1240,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
   # alternate.
   defp rule_g_soft(state) do
     if state.slavo_germanic? do
-      emit(state, ~c"K") |> advance(2)
+      emit(state, ~c"K")
+      |> advance(2)
     else
       %{state | primary: [?J | state.primary], alternate: [?K | state.alternate]}
       |> advance(2)
@@ -1091,7 +1259,8 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
     cond do
       pos == 0 ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
 
       # Silent after a vowel + non-final position (e.g. "fight", "through")
       prev in [?A, ?E, ?I, ?O, ?U, ?Y] and pos + 1 < last_index ->
@@ -1104,28 +1273,47 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
       # GH after consonant → K
       true ->
-        emit(state, ~c"K") |> advance(2)
+        emit(state, ~c"K")
+        |> advance(2)
     end
   end
 
   # Italian "GLI" — true if not preceded by certain letters indicating
   # a non-Italian context. Conservative implementation: always treat as
   # Italian. Refine when we hit failing test cases.
-  defp italian_gli?(_state), do: true
+  defp italian_gli?(_state) do
+    true
+  end
 
   # Hard G at start before specific letter pairs.
-  defp hard_g_initial?(?Y, _), do: true
+  defp hard_g_initial?(?Y, _) do
+    true
+  end
 
   defp hard_g_initial?(c1, c2)
        when c1 in [?E, ?I] and c2 in [?S, ?P, ?B, ?L, ?Y, ?R] do
     true
   end
 
-  defp hard_g_initial?(?I, ?B), do: true
-  defp hard_g_initial?(?E, ?I), do: true
-  defp hard_g_initial?(?I, ?N), do: true
-  defp hard_g_initial?(?I, ?E), do: true
-  defp hard_g_initial?(_, _), do: false
+  defp hard_g_initial?(?I, ?B) do
+    true
+  end
+
+  defp hard_g_initial?(?E, ?I) do
+    true
+  end
+
+  defp hard_g_initial?(?I, ?N) do
+    true
+  end
+
+  defp hard_g_initial?(?I, ?E) do
+    true
+  end
+
+  defp hard_g_initial?(_, _) do
+    false
+  end
 
   defp rule_h(state) do
     # H is silent unless it's at the start of a word followed by a vowel,
@@ -1135,11 +1323,13 @@ defmodule Text.Phonetic.DoubleMetaphone do
 
     cond do
       pos == 0 and next in [?A, ?E, ?I, ?O, ?U, ?Y] ->
-        emit(state, ~c"H") |> advance(2)
+        emit(state, ~c"H")
+        |> advance(2)
 
       pos > 0 and at(state, pos - 1) in [?A, ?E, ?I, ?O, ?U, ?Y] and
           next in [?A, ?E, ?I, ?O, ?U, ?Y] ->
-        emit(state, ~c"H") |> advance(2)
+        emit(state, ~c"H")
+        |> advance(2)
 
       true ->
         advance(state, 1)
@@ -1150,12 +1340,15 @@ defmodule Text.Phonetic.DoubleMetaphone do
   # the letter unchanged so partial coverage degrades gracefully
   # rather than crashing.
   defp rule_default(state, char) do
-    emit(state, [char]) |> advance(1)
+    emit(state, [char])
+    |> advance(1)
   end
 
   ## ── small helpers ────────────────────────────────────────────────
 
-  defp advance(state, n), do: %{state | position: state.position + n}
+  defp advance(state, n) do
+    %{state | position: state.position + n}
+  end
 
   ## ── helpers ──────────────────────────────────────────────────────
 
@@ -1166,7 +1359,9 @@ defmodule Text.Phonetic.DoubleMetaphone do
     elem(chars, index)
   end
 
-  defp at(_state, _index), do: 0
+  defp at(_state, _index) do
+    0
+  end
 
   # First `n` characters of input as a charlist.
   defp prefix(%{chars: chars, length: length}, n) do

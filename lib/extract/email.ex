@@ -177,7 +177,9 @@ defmodule Text.Extract.Email do
   # RFC 5322 dot-atom: 1*atext *("." 1*atext) — at least one atext
   # char, optionally followed by `.`-separated runs of atext. RFC 6531
   # extends `atext` to include any non-ASCII codepoint.
-  defp check_local("", _eai), do: {:error, :no_local}
+  defp check_local("", _eai) do
+    {:error, :no_local}
+  end
 
   defp check_local(local, eai?) do
     parts = String.split(local, ".")
@@ -189,7 +191,9 @@ defmodule Text.Extract.Email do
     end
   end
 
-  defp valid_atext?(<<>>, _eai), do: false
+  defp valid_atext?(<<>>, _eai) do
+    false
+  end
 
   defp valid_atext?(part, eai?) do
     part
@@ -203,7 +207,9 @@ defmodule Text.Extract.Email do
     end)
   end
 
-  defp check_host(""), do: {:error, :no_host}
+  defp check_host("") do
+    {:error, :no_host}
+  end
 
   defp check_host(host) do
     labels = String.split(host, ".")
@@ -252,7 +258,15 @@ defmodule Text.Extract.Email do
   end
 
   defp check_tld(ascii_host, mode) do
-    tld = ascii_host |> String.split(".") |> List.last()
-    if Tld.tld?(tld, mode), do: :ok, else: {:error, :invalid_tld}
+    tld =
+      ascii_host
+      |> String.split(".")
+      |> List.last()
+
+    if Tld.tld?(tld, mode) do
+      :ok
+    else
+      {:error, :invalid_tld}
+    end
   end
 end

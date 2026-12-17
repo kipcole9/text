@@ -148,20 +148,36 @@ defmodule Text.Extract.Escape do
   end
 
   # The scheme and host are emitted verbatim; the rest are escaped according to the part they are.
-  defp serialize(:scheme, value, query?, _last?), do: {value, query?}
-  defp serialize(:host, value, query?, _last?), do: {value, query?}
+  defp serialize(:scheme, value, query?, _last?) do
+    {value, query?}
+  end
 
-  defp serialize(:path, value, query?, last?),
-    do: {["/", escape_data(value, :path, last?)], query?}
+  defp serialize(:host, value, query?, _last?) do
+    {value, query?}
+  end
 
-  defp serialize(:query, value, query?, last?),
-    do: {[if(query?, do: "&", else: "?"), escape_data(value, :query, last?)], true}
+  defp serialize(:path, value, query?, last?) do
+    {["/", escape_data(value, :path, last?)], query?}
+  end
 
-  defp serialize(:value, value, query?, last?),
-    do: {["=", escape_data(value, :query, last?)], query?}
+  defp serialize(:query, value, query?, last?) do
+    separator =
+      if query? do
+        "&"
+      else
+        "?"
+      end
 
-  defp serialize(:fragment, value, query?, last?),
-    do: {["#", escape_data(value, :fragment, last?)], query?}
+    {[separator, escape_data(value, :query, last?)], true}
+  end
+
+  defp serialize(:value, value, query?, last?) do
+    {["=", escape_data(value, :query, last?)], query?}
+  end
+
+  defp serialize(:fragment, value, query?, last?) do
+    {["#", escape_data(value, :fragment, last?)], query?}
+  end
 
   defp last_significant_part(parts) do
     parts
@@ -179,7 +195,14 @@ defmodule Text.Extract.Escape do
   # and must be escaped so that reading the result back yields the same structure.
   defp escape_data(value, part, last?) do
     codepoints = String.to_charlist(value)
-    last = if last?, do: length(codepoints) - 1, else: -1
+
+    last =
+      if last? do
+        length(codepoints) - 1
+      else
+        -1
+      end
+
     unmatched = unmatched_brackets(Enum.map(codepoints, &{&1, :escaped}))
 
     codepoints
@@ -227,11 +250,21 @@ defmodule Text.Extract.Escape do
       escape_part(fragment, :fragment, last == :fragment)
   end
 
-  defp last_part(_path, _query, fragment) when fragment != "", do: :fragment
-  defp last_part(_path, query, _fragment) when query != "", do: :query
-  defp last_part(_path, _query, _fragment), do: :path
+  defp last_part(_path, _query, fragment) when fragment != "" do
+    :fragment
+  end
 
-  defp take_until(<<>>, _stops), do: {"", ""}
+  defp last_part(_path, query, _fragment) when query != "" do
+    :query
+  end
+
+  defp last_part(_path, _query, _fragment) do
+    :path
+  end
+
+  defp take_until(<<>>, _stops) do
+    {"", ""}
+  end
 
   defp take_until(<<first::utf8, rest::binary>> = string, stops) do
     if first in stops and string != "" do
@@ -251,14 +284,17 @@ defmodule Text.Extract.Escape do
       |> Enum.drop(1)
       |> Enum.find_index(&(&1 in stops))
 
-    case index do
-      nil -> {string, ""}
-      index -> String.split_at(string, index + 1)
+    if is_nil(index) do
+      {string, ""}
+    else
+      String.split_at(string, index + 1)
     end
   end
 
   # A part keeps its leading `/`, `?` or `#`; only the content after it is considered.
-  defp escape_part("", _part, _last?), do: ""
+  defp escape_part("", _part, _last?) do
+    ""
+  end
 
   defp escape_part(<<initiator::utf8, content::binary>>, part, last?) do
     <<initiator::utf8>> <> escape_content(units(content), part, last?)
@@ -269,7 +305,13 @@ defmodule Text.Extract.Escape do
   # distinction is what separates a path separator `/` from a `%2F` inside a segment, and it is
   # recoverable from the input precisely because the input is fully escaped.
   defp escape_content(units, part, last?) do
-    last = if last?, do: length(units) - 1, else: -1
+    last =
+      if last? do
+        length(units) - 1
+      else
+        -1
+      end
+
     unmatched = unmatched_brackets(units)
 
     units
@@ -318,9 +360,17 @@ defmodule Text.Extract.Escape do
   # start a new path segment, `?` a query, `#` a fragment, and `&` or `=` a new query field or the
   # boundary between a key and its value. None of them affects link *termination* — they are escaped
   # so that reading the result back recovers the same parts.
-  defp restructures?(codepoint, :path) when codepoint in [?/, ??, ?#], do: true
-  defp restructures?(codepoint, :query) when codepoint in [?#, ?&, ?=], do: true
-  defp restructures?(_codepoint, _part), do: false
+  defp restructures?(codepoint, :path) when codepoint in [?/, ??, ?#] do
+    true
+  end
+
+  defp restructures?(codepoint, :query) when codepoint in [?#, ?&, ?=] do
+    true
+  end
+
+  defp restructures?(_codepoint, _part) do
+    false
+  end
 
   # A percent sign only needs escaping where it could be *read* as introducing an escape. `%41` must
   # become `%2541` or it would decode to `A`, but a `%` not followed by two hex digits is
@@ -332,7 +382,9 @@ defmodule Text.Extract.Escape do
     end
   end
 
-  defp ambiguous_percent?(_codepoint, _index, _codepoints), do: false
+  defp ambiguous_percent?(_codepoint, _index, _codepoints) do
+    false
+  end
 
   defp hex?(codepoint) do
     codepoint in ?0..?9 or codepoint in ?a..?f or codepoint in ?A..?F
@@ -367,13 +419,19 @@ defmodule Text.Extract.Escape do
     end
   end
 
-  defp close_bracket(_codepoint, index, [], unmatched), do: {[], [index | unmatched]}
+  defp close_bracket(_codepoint, index, [], unmatched) do
+    {[], [index | unmatched]}
+  end
 
   # Splits content into codepoints tagged by whether they arrived percent-escaped. Consecutive
   # escapes are gathered before decoding, since one codepoint above ASCII spans several of them.
-  defp units(content), do: units(content, [], [])
+  defp units(content) do
+    units(content, [], [])
+  end
 
-  defp units(<<>>, escaped, acc), do: Enum.reverse(flush(escaped, acc))
+  defp units(<<>>, escaped, acc) do
+    Enum.reverse(flush(escaped, acc))
+  end
 
   defp units(<<?%, high, low, rest::binary>>, escaped, acc) do
     case Integer.parse(<<high, low>>, 16) do
@@ -390,7 +448,9 @@ defmodule Text.Extract.Escape do
     units(rest, [], [{byte, :invalid} | flush(escaped, acc)])
   end
 
-  defp flush([], acc), do: acc
+  defp flush([], acc) do
+    acc
+  end
 
   defp flush(escaped, acc) do
     escaped
@@ -422,6 +482,11 @@ defmodule Text.Extract.Escape do
   defp percent_encode(codepoint) do
     <<codepoint::utf8>>
     |> :binary.bin_to_list()
-    |> Enum.map_join(fn byte -> "%" <> (byte |> Integer.to_string(16) |> String.upcase()) end)
+    |> Enum.map_join(fn byte ->
+      "%" <>
+        (byte
+         |> Integer.to_string(16)
+         |> String.upcase())
+    end)
   end
 end

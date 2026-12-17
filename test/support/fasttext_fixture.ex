@@ -131,14 +131,33 @@ defmodule Text.Test.FasttextFixture do
     %{dim: 16, bucket: 2_000_000, minn: 2, maxn: 4}
   end
 
-  defp encode_loss(:hs), do: 1
-  defp encode_loss(:ns), do: 2
-  defp encode_loss(:softmax), do: 3
-  defp encode_loss(:ova), do: 4
+  defp encode_loss(:hs) do
+    1
+  end
 
-  defp encode_model(:cbow), do: 1
-  defp encode_model(:sg), do: 2
-  defp encode_model(:sup), do: 3
+  defp encode_loss(:ns) do
+    2
+  end
+
+  defp encode_loss(:softmax) do
+    3
+  end
+
+  defp encode_loss(:ova) do
+    4
+  end
+
+  defp encode_model(:cbow) do
+    1
+  end
+
+  defp encode_model(:sg) do
+    2
+  end
+
+  defp encode_model(:sup) do
+    3
+  end
 
   defp encode_dictionary(entries, nwords, nlabels, pruneidx) do
     size = length(entries)
@@ -179,7 +198,11 @@ defmodule Text.Test.FasttextFixture do
 
   defp encode_dense_matrix(rows) do
     m = length(rows)
-    n = rows |> hd() |> length()
+
+    n =
+      rows
+      |> hd()
+      |> length()
 
     data =
       for row <- rows, value <- row, into: <<>> do
@@ -189,6 +212,11 @@ defmodule Text.Test.FasttextFixture do
     <<m::little-signed-64, n::little-signed-64>> <> data
   end
 
-  defp bool_byte(false), do: 0
-  defp bool_byte(true), do: 1
+  defp bool_byte(false) do
+    0
+  end
+
+  defp bool_byte(true) do
+    1
+  end
 end

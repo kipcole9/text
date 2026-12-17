@@ -56,7 +56,11 @@ defmodule Text.WordCloud.Backends.RAKE do
     folded_sentences =
       sentences
       |> Enum.map(fn tokens ->
-        if case_fold?, do: Enum.map(tokens, &String.downcase/1), else: tokens
+        if case_fold? do
+          Enum.map(tokens, &String.downcase/1)
+        else
+          tokens
+        end
       end)
 
     phrases =
@@ -72,7 +76,12 @@ defmodule Text.WordCloud.Backends.RAKE do
     phrases
     |> count_phrases()
     |> Enum.map(fn {tokens, count} ->
-      kind = if length(tokens) == 1, do: :word, else: :phrase
+      kind =
+        case tokens do
+          [_single] -> :word
+          _phrase -> :phrase
+        end
+
       score = phrase_score(tokens, word_scores)
       {Enum.join(tokens, " "), score, count, kind}
     end)
@@ -88,7 +97,7 @@ defmodule Text.WordCloud.Backends.RAKE do
       |> split_sentences(locale)
       |> Enum.map(&split_words(&1, locale))
     end)
-    |> Enum.reject(&(&1 == []))
+    |> Enum.filter(&match?([_ | _], &1))
   end
 
   # `unicode_string`'s sentence segmenter treats newlines as sentence
@@ -96,17 +105,29 @@ defmodule Text.WordCloud.Backends.RAKE do
   # input pasted from documents. Collapse all whitespace runs to a
   # single space before segmenting so sentence boundaries come from
   # punctuation alone.
-  defp normalise_whitespace(text), do: String.replace(text, ~r/\s+/u, " ")
+  defp normalise_whitespace(text) do
+    String.replace(text, ~r/\s+/u, " ")
+  end
 
-  defp split_sentences(text, nil), do: Segment.sentences(text)
-  defp split_sentences(text, locale), do: Segment.sentences(text, locale: locale)
+  defp split_sentences(text, nil) do
+    Segment.sentences(text)
+  end
+
+  defp split_sentences(text, locale) do
+    Segment.sentences(text, locale: locale)
+  end
 
   # RAKE treats punctuation as phrase boundaries (per Rose et al. 2010),
   # so we ask the segmenter to keep punctuation tokens — the boundary
   # logic in `split_on_stopwords/2` then treats them the same way it
   # treats stopwords.
-  defp split_words(text, nil), do: Segment.words(text, punctuation: :keep)
-  defp split_words(text, locale), do: Segment.words(text, locale: locale, punctuation: :keep)
+  defp split_words(text, nil) do
+    Segment.words(text, punctuation: :keep)
+  end
+
+  defp split_words(text, locale) do
+    Segment.words(text, locale: locale, punctuation: :keep)
+  end
 
   # Punctuation-only token: every grapheme is in a Unicode punctuation
   # or symbol class. Apostrophes inside contractions ("don't") do not
@@ -124,15 +145,24 @@ defmodule Text.WordCloud.Backends.RAKE do
     {phrases, current} =
       Enum.reduce(tokens, {[], []}, fn token, {acc, current} ->
         if MapSet.member?(stopwords, token) or punctuation?(token) do
-          if current == [], do: {acc, []}, else: {[Enum.reverse(current) | acc], []}
+          {close_phrase(current, acc), []}
         else
           {acc, [token | current]}
         end
       end)
 
-    if current == [],
-      do: Enum.reverse(phrases),
-      else: Enum.reverse([Enum.reverse(current) | phrases])
+    current
+    |> close_phrase(phrases)
+    |> Enum.reverse()
+  end
+
+  # Adds the run collected so far (held in reverse) to the phrases.
+  defp close_phrase([], phrases) do
+    phrases
+  end
+
+  defp close_phrase(current, phrases) do
+    [Enum.reverse(current) | phrases]
   end
 
   # ---- per-word scoring ------------------------------------------------

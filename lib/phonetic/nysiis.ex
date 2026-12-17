@@ -153,13 +153,33 @@ defmodule Text.Phonetic.NYSIIS do
   end
 
   # Step 1: first-letter rewrites.
-  defp rewrite_first([?M, ?A, ?C | rest]), do: [?M, ?C, ?C | rest]
-  defp rewrite_first([?K, ?N | rest]), do: [?N, ?N | rest]
-  defp rewrite_first([?K | rest]), do: [?C | rest]
-  defp rewrite_first([?P, ?H | rest]), do: [?F, ?F | rest]
-  defp rewrite_first([?P, ?F | rest]), do: [?F, ?F | rest]
-  defp rewrite_first([?S, ?C, ?H | rest]), do: [?S, ?S, ?S | rest]
-  defp rewrite_first(other), do: other
+  defp rewrite_first([?M, ?A, ?C | rest]) do
+    [?M, ?C, ?C | rest]
+  end
+
+  defp rewrite_first([?K, ?N | rest]) do
+    [?N, ?N | rest]
+  end
+
+  defp rewrite_first([?K | rest]) do
+    [?C | rest]
+  end
+
+  defp rewrite_first([?P, ?H | rest]) do
+    [?F, ?F | rest]
+  end
+
+  defp rewrite_first([?P, ?F | rest]) do
+    [?F, ?F | rest]
+  end
+
+  defp rewrite_first([?S, ?C, ?H | rest]) do
+    [?S, ?S, ?S | rest]
+  end
+
+  defp rewrite_first(other) do
+    other
+  end
 
   # Step 2: last-letter rewrites.
   defp rewrite_last(letters) do
@@ -185,14 +205,18 @@ defmodule Text.Phonetic.NYSIIS do
   # `prev_input` (the *input* letter that came before, for H/W rules)
   # and `prev_emit` (the most recent letter pushed to `acc`, for the
   # consecutive-duplicate suppression rule).
-  defp walk_body([]), do: ""
+  defp walk_body([]) do
+    ""
+  end
 
   defp walk_body([first | rest]) do
     walk(rest, [first], first, first)
   end
 
   defp walk([], acc, _prev_input, _prev_emit) do
-    acc |> Enum.reverse() |> List.to_string()
+    acc
+    |> Enum.reverse()
+    |> List.to_string()
   end
 
   # EV → AF
@@ -263,7 +287,13 @@ defmodule Text.Phonetic.NYSIIS do
   # W rule: if the previous *input* letter is a vowel, replace W with
   # the previous letter (typically already encoded as A).
   defp walk([?W | rest], acc, prev_input, prev_emit) do
-    replacement = if prev_input in @vowels, do: prev_input, else: ?W
+    replacement =
+      if prev_input in @vowels do
+        prev_input
+      else
+        ?W
+      end
+
     {acc, prev_emit} = push_chars([replacement], acc, prev_emit)
     walk(rest, acc, ?W, prev_emit)
   end
@@ -276,7 +306,9 @@ defmodule Text.Phonetic.NYSIIS do
 
   # Push a list of chars to the (reversed) accumulator, suppressing
   # any char equal to the most recently emitted one.
-  defp push_chars([], acc, prev_emit), do: {acc, prev_emit}
+  defp push_chars([], acc, prev_emit) do
+    {acc, prev_emit}
+  end
 
   defp push_chars([c | rest], acc, prev_emit) do
     if c == prev_emit do
@@ -288,7 +320,9 @@ defmodule Text.Phonetic.NYSIIS do
 
   ## ── postprocessing ────────────────────────────────────────────────
 
-  defp postprocess(""), do: ""
+  defp postprocess("") do
+    ""
+  end
 
   defp postprocess(key) do
     key
@@ -315,7 +349,9 @@ defmodule Text.Phonetic.NYSIIS do
     end
   end
 
-  defp maybe_truncate(key, nil), do: key
+  defp maybe_truncate(key, nil) do
+    key
+  end
 
   defp maybe_truncate(key, n) when is_integer(n) and n > 0 do
     if String.length(key) > n do

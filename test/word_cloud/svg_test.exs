@@ -31,7 +31,8 @@ defmodule Text.WordCloud.SVGTest do
       svg = SVG.render(placements)
 
       text_count =
-        Regex.scan(~r|<text\b|, svg) |> length()
+        Regex.scan(~r|<text\b|, svg)
+        |> length()
 
       assert text_count == length(placements)
     end
@@ -143,7 +144,11 @@ defmodule Text.WordCloud.SVGTest do
         svg = SVG.render(placements, palette: palette)
 
         # The darkest stop (highest label) should appear in the SVG.
-        darkest = palette.stops |> Enum.max_by(fn {label, _c} -> label end) |> elem(1)
+        darkest =
+          palette.stops
+          |> Enum.max_by(fn {label, _c} -> label end)
+          |> elem(1)
+
         darkest_hex = Color.to_hex(darkest)
         assert svg =~ ~s|fill="#{darkest_hex}"|
       end
@@ -156,7 +161,11 @@ defmodule Text.WordCloud.SVGTest do
         svg =
           SVG.render(placements, palette: palette, palette_direction: :ascending)
 
-        lightest = palette.stops |> Enum.min_by(fn {label, _c} -> label end) |> elem(1)
+        lightest =
+          palette.stops
+          |> Enum.min_by(fn {label, _c} -> label end)
+          |> elem(1)
+
         lightest_hex = Color.to_hex(lightest)
 
         # Top-weighted term (first in placement order) gets the lightest stop.

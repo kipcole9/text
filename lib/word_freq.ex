@@ -395,9 +395,12 @@ defmodule Text.WordFreq do
   end
 
   defp entry_in_table(word, {:ok, table}) do
-    case Cache.get(table, :words, word, nil) do
-      nil -> :error
-      entry -> {:ok, entry, table}
+    entry = Cache.get(table, :words, word, nil)
+
+    if is_nil(entry) do
+      :error
+    else
+      {:ok, entry, table}
     end
   end
 

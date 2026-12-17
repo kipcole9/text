@@ -16,7 +16,13 @@ end
 # tagged with `@moduletag` matching these atoms.
 optional_dep_excludes =
   [{Text.Stemmer, :requires_text_stemmer}]
-  |> Enum.flat_map(fn {mod, tag} -> if Code.ensure_loaded?(mod), do: [], else: [tag] end)
+  |> Enum.flat_map(fn {mod, tag} ->
+    if Code.ensure_loaded?(mod) do
+      []
+    else
+      [tag]
+    end
+  end)
 
 ExUnit.start(exclude: [:requires_lid_176, :requires_bumblebee_model] ++ optional_dep_excludes)
 

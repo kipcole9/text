@@ -82,19 +82,38 @@ defmodule Mix.Tasks.Text.DownloadTlds do
     File.write!(path, body)
   end
 
-  defp lines(body), do: body |> String.split("\n", trim: true) |> length()
+  defp lines(body) do
+    body
+    |> String.split("\n", trim: true)
+    |> length()
+  end
 
   defp print_diff(path, upstream) do
-    current = if File.exists?(path), do: File.read!(path), else: ""
+    current =
+      if File.exists?(path) do
+        File.read!(path)
+      else
+        ""
+      end
 
     if current == upstream do
       Mix.shell().info("No changes.")
     else
-      cur_lines = current |> String.split("\n", trim: true)
-      up_lines = upstream |> String.split("\n", trim: true)
+      cur_lines =
+        current
+        |> String.split("\n", trim: true)
 
-      added = (up_lines -- cur_lines) |> Enum.sort()
-      removed = (cur_lines -- up_lines) |> Enum.sort()
+      up_lines =
+        upstream
+        |> String.split("\n", trim: true)
+
+      added =
+        (up_lines -- cur_lines)
+        |> Enum.sort()
+
+      removed =
+        (cur_lines -- up_lines)
+        |> Enum.sort()
 
       Enum.each(removed, &Mix.shell().info("- " <> &1))
       Enum.each(added, &Mix.shell().info("+ " <> &1))

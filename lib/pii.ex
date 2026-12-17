@@ -62,7 +62,9 @@ defmodule Text.PII do
 
   """
   @spec types() :: [atom()]
-  def types, do: Keyword.keys(patterns())
+  def types do
+    Keyword.keys(patterns())
+  end
 
   @doc """
   Detects PII matches in the text.
@@ -206,8 +208,13 @@ defmodule Text.PII do
     "[" <> String.upcase(Atom.to_string(type)) <> "]"
   end
 
-  defp keep_match?(%{value: value}, :credit_card), do: luhn_valid?(value)
-  defp keep_match?(_match, _type), do: true
+  defp keep_match?(%{value: value}, :credit_card) do
+    luhn_valid?(value)
+  end
+
+  defp keep_match?(_match, _type) do
+    true
+  end
 
   # If two matches overlap, keep the one that starts earlier; on a tie,
   # keep the longer one.
@@ -231,18 +238,29 @@ defmodule Text.PII do
       |> Enum.map(&(&1 - ?0))
 
     case length(digits) do
-      n when n >= 13 and n <= 19 -> luhn_sum(Enum.reverse(digits), 0, 0) |> rem(10) == 0
-      _ -> false
+      n when n >= 13 and n <= 19 ->
+        luhn_sum(Enum.reverse(digits), 0, 0)
+        |> rem(10) == 0
+
+      _ ->
+        false
     end
   end
 
-  defp luhn_sum([], _idx, sum), do: sum
+  defp luhn_sum([], _idx, sum) do
+    sum
+  end
 
   defp luhn_sum([d | rest], idx, sum) do
     contribution =
       if rem(idx, 2) == 1 do
         doubled = d * 2
-        if doubled > 9, do: doubled - 9, else: doubled
+
+        if doubled > 9 do
+          doubled - 9
+        else
+          doubled
+        end
       else
         d
       end

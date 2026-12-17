@@ -7,7 +7,7 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTreeTest do
   describe "invalid input" do
     test "build/1 is nil for anything but a non-empty list of counts" do
       for counts <- [nil, 1, [], [-1], [1, :x], [1 | 2], %{}] do
-        assert HuffmanTree.build(counts) == nil
+        assert is_nil(HuffmanTree.build(counts))
       end
     end
 
@@ -15,13 +15,13 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTreeTest do
       tree = HuffmanTree.build([5, 3, 1])
 
       for bad <- [nil, 1, %{}] do
-        assert HuffmanTree.root(bad) == nil
-        assert HuffmanTree.node_at(bad, 0) == nil
+        assert is_nil(HuffmanTree.root(bad))
+        assert is_nil(HuffmanTree.node_at(bad, 0))
         refute HuffmanTree.leaf?(bad, 0)
       end
 
       for index <- [-1, 99, :x] do
-        assert HuffmanTree.node_at(tree, index) == nil
+        assert is_nil(HuffmanTree.node_at(tree, index))
         refute HuffmanTree.leaf?(tree, index)
       end
 

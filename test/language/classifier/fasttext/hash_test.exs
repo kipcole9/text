@@ -40,7 +40,11 @@ defmodule Text.Language.Classifier.Fasttext.HashTest do
 
     setup do
       if File.exists?(@fixture_path) do
-        data = @fixture_path |> File.read!() |> :json.decode()
+        data =
+          @fixture_path
+          |> File.read!()
+          |> :json.decode()
+
         {:ok, fixture: data}
       else
         raise "golden_subwords.json is missing. Regenerate it with " <>

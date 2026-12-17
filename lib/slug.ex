@@ -158,7 +158,11 @@ defmodule Text.Slug do
   end
 
   defp transliterate_run(codepoints) do
-    script = codepoints |> hd() |> codepoint_script()
+    script =
+      codepoints
+      |> hd()
+      |> codepoint_script()
+
     string = List.to_string(codepoints)
 
     if script in [:latin, :common, :inherited, :unknown] do
@@ -185,7 +189,9 @@ defmodule Text.Slug do
   # (`Cyrillic-Latin`, `Han-Latin`, ...). The simple capitalisation
   # works for every script in `unicode_transform`'s catalogue except
   # the multi-word `:canadian_aboriginal`, handled explicitly.
-  defp script_to_transform_id(:canadian_aboriginal), do: "CanadianAboriginal-Latin"
+  defp script_to_transform_id(:canadian_aboriginal) do
+    "CanadianAboriginal-Latin"
+  end
 
   defp script_to_transform_id(script) do
     name =
@@ -213,7 +219,9 @@ defmodule Text.Slug do
     Regex.replace(~r/[^a-z0-9]+/u, text, fn _match -> separator end)
   end
 
-  defp trim_separator(text, ""), do: text
+  defp trim_separator(text, "") do
+    text
+  end
 
   defp trim_separator(text, separator) do
     text

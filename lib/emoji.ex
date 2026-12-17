@@ -223,9 +223,11 @@ defmodule Text.Emoji do
                           positive = String.to_integer(pos)
 
                           score =
-                            if occurrences > 0,
-                              do: (positive - negative) / occurrences,
-                              else: 0.0
+                            if occurrences > 0 do
+                              (positive - negative) / occurrences
+                            else
+                              0.0
+                            end
 
                           [
                             {emoji,
@@ -421,9 +423,12 @@ defmodule Text.Emoji do
 
   defp demojize_valid(text, delimiter) do
     Regex.replace(@extended_pictographic_regex, text, fn match ->
-      case short_name(match) do
-        nil -> match
-        name -> delimiter <> name <> delimiter
+      name = short_name(match)
+
+      if is_nil(name) do
+        match
+      else
+        delimiter <> name <> delimiter
       end
     end)
   end
@@ -470,9 +475,12 @@ defmodule Text.Emoji do
     pattern = Regex.compile!(delim_pattern <> "([a-z0-9_]+)" <> delim_pattern)
 
     Regex.replace(pattern, text, fn full, name ->
-      case emoji_named(name) do
-        nil -> full
-        emoji -> emoji
+      emoji = emoji_named(name)
+
+      if is_nil(emoji) do
+        full
+      else
+        emoji
       end
     end)
   end

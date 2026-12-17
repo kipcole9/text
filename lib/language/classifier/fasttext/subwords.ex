@@ -182,8 +182,13 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
     []
   end
 
-  def push_hash(_id, _nwords, 0, _pruneidx), do: []
-  def push_hash(id, _nwords, _pruneidx_size, _pruneidx) when id < 0, do: []
+  def push_hash(_id, _nwords, 0, _pruneidx) do
+    []
+  end
+
+  def push_hash(id, _nwords, _pruneidx_size, _pruneidx) when id < 0 do
+    []
+  end
 
   def push_hash(id, nwords, pruneidx_size, _pruneidx) when pruneidx_size < 0 do
     [nwords + id]
@@ -202,7 +207,9 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
 
   # ---- internal: byte-level walk mirroring the C++ double loop ------------
 
-  defp do_outer(_word, size, i, _minn, _maxn, acc) when i >= size, do: acc
+  defp do_outer(_word, size, i, _minn, _maxn, acc) when i >= size do
+    acc
+  end
 
   defp do_outer(word, size, i, minn, maxn, acc) do
     if continuation?(:binary.at(word, i)) do
@@ -215,9 +222,13 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
 
   # The inner loop builds n-grams of n=1..maxn characters starting at i.
   # `j` is the byte position one past the most recently consumed character.
-  defp do_inner(_word, _size, _i, _j, n, _minn, maxn, acc) when n > maxn, do: acc
+  defp do_inner(_word, _size, _i, _j, n, _minn, maxn, acc) when n > maxn do
+    acc
+  end
 
-  defp do_inner(_word, size, _i, j, _n, _minn, _maxn, acc) when j >= size, do: acc
+  defp do_inner(_word, size, _i, j, _n, _minn, _maxn, acc) when j >= size do
+    acc
+  end
 
   defp do_inner(word, size, i, j, n, minn, maxn, acc) do
     j_after_lead = j + 1
@@ -243,5 +254,7 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
   end
 
   @compile {:inline, continuation?: 1}
-  defp continuation?(byte), do: band(byte, 0xC0) == 0x80
+  defp continuation?(byte) do
+    band(byte, 0xC0) == 0x80
+  end
 end

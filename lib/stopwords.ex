@@ -45,7 +45,9 @@ defmodule Text.Stopwords do
   # changes to this module are required.
   @priv_dir Path.join([__DIR__, "..", "priv", "stopwords"])
 
-  @sources @priv_dir |> File.ls!() |> Enum.filter(&String.ends_with?(&1, ".txt"))
+  @sources @priv_dir
+           |> File.ls!()
+           |> Enum.filter(&String.ends_with?(&1, ".txt"))
 
   for source <- @sources do
     @external_resource Path.join(@priv_dir, source)
@@ -73,7 +75,9 @@ defmodule Text.Stopwords do
                      {lang, load.(Path.join(@priv_dir, source))}
                    end)
 
-  @available_languages @stopword_lists |> Map.keys() |> Enum.sort()
+  @available_languages @stopword_lists
+                       |> Map.keys()
+                       |> Enum.sort()
 
   @typedoc "An ISO 639-1 language code, atom-typed."
   @type language :: atom()
@@ -102,13 +106,16 @@ defmodule Text.Stopwords do
 
   ### Examples
 
-      iex> Text.Stopwords.for(:en) |> MapSet.member?("the")
+      iex> Text.Stopwords.for(:en)
+      ...> |> MapSet.member?("the")
       true
 
-      iex> Text.Stopwords.for("fr") |> MapSet.member?("le")
+      iex> Text.Stopwords.for("fr")
+      ...> |> MapSet.member?("le")
       true
 
-      iex> Text.Stopwords.for(:en) |> MapSet.member?("zebra")
+      iex> Text.Stopwords.for(:en)
+      ...> |> MapSet.member?("zebra")
       false
 
   """
@@ -179,12 +186,15 @@ defmodule Text.Stopwords do
       iex> :fr in Text.Stopwords.available_languages()
       true
 
-      iex> Text.Stopwords.available_languages() |> length() > 50
+      iex> Text.Stopwords.available_languages()
+      ...> |> length() > 50
       true
 
   """
   @spec available_languages() :: [language()]
-  def available_languages, do: @available_languages
+  def available_languages do
+    @available_languages
+  end
 
   @doc """
   Returns whether a stopword list is bundled for the given language.

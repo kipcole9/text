@@ -182,8 +182,13 @@ defmodule Text.Syllable do
     |> List.to_string()
   end
 
-  defp letter?(c) when c >= ?a and c <= ?z, do: true
-  defp letter?(_), do: false
+  defp letter?(c) when c >= ?a and c <= ?z do
+    true
+  end
+
+  defp letter?(_) do
+    false
+  end
 
   defp vowel_groups(word) do
     chars = String.to_charlist(word)
@@ -191,7 +196,9 @@ defmodule Text.Syllable do
     base + adjustments(chars)
   end
 
-  defp count_groups([], _prev_vowel?, count), do: count
+  defp count_groups([], _prev_vowel?, count) do
+    count
+  end
 
   defp count_groups([c | rest], prev_vowel?, count) do
     is_vowel = c in @vowels
@@ -212,18 +219,28 @@ defmodule Text.Syllable do
   # case still subtracts here; le_ending_adjustment adds back the syllabic
   # 'l'. Net effect: -le words like "table" stay at 2 syllables.
   defp silent_e_adjustment(chars) do
-    case List.last(chars) do
-      ?e -> -1
-      _ -> 0
+    if List.last(chars) == ?e do
+      -1
+    else
+      0
     end
   end
 
   # Add a syllable for words ending in '-le' where the 'l' is preceded by
   # a consonant: "table" → 2, "candle" → 2, but "scale" → 1.
   defp le_ending_adjustment(chars) do
-    if le_ending?(Enum.reverse(chars)), do: 1, else: 0
+    if le_ending?(Enum.reverse(chars)) do
+      1
+    else
+      0
+    end
   end
 
-  defp le_ending?([?e, ?l, c | _]) when c not in @vowels, do: true
-  defp le_ending?(_), do: false
+  defp le_ending?([?e, ?l, c | _]) when c not in @vowels do
+    true
+  end
+
+  defp le_ending?(_) do
+    false
+  end
 end

@@ -25,7 +25,7 @@ defmodule Text.CacheTest do
 
       assert Cache.get(table, :words, "b", nil) == 2
       assert Cache.get(table, :words, "z", :none) == :none
-      assert Cache.get(table, :other, "a", nil) == nil
+      assert is_nil(Cache.get(table, :other, "a", nil))
       assert Cache.to_map(table, :words) == %{"a" => 1, "b" => 2}
       assert table.meta == %{size: 2}
     end
@@ -54,7 +54,7 @@ defmodule Text.CacheTest do
       new = Cache.store(__MODULE__, name, data(%{"b" => 2}))
 
       assert {:ok, ^new} = Cache.cached(__MODULE__, name)
-      assert Cache.get(new, :words, "a", nil) == nil
+      assert is_nil(Cache.get(new, :words, "a", nil))
       assert Cache.get(new, :words, "b", nil) == 2
       assert Cache.to_map(old, :words) == %{}
     end

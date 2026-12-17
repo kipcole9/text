@@ -234,9 +234,12 @@ defmodule Text.WordCloud.SVG do
   end
 
   defp valid_colors([color | rest]) do
-    case normalise_color(color) do
-      nil -> valid_colors(rest)
-      hex -> [hex | valid_colors(rest)]
+    hex = normalise_color(color)
+
+    if is_nil(hex) do
+      valid_colors(rest)
+    else
+      [hex | valid_colors(rest)]
     end
   end
 
@@ -327,7 +330,9 @@ defmodule Text.WordCloud.SVG do
 
   # ---- SVG fragment generation ---------------------------------------
 
-  defp background_rect(nil, _width, _height), do: ""
+  defp background_rect(nil, _width, _height) do
+    ""
+  end
 
   defp background_rect(fill, width, height) do
     [~s|<rect width="#{width}" height="#{height}" fill="|, fill, ~s|"/>\n|]
@@ -337,9 +342,11 @@ defmodule Text.WordCloud.SVG do
     %{term: term, x: x, y: y, font_size: font_size, rotation: rotation} = placement
 
     transform =
-      if rotation == 0,
-        do: "",
-        else: ~s| transform="rotate(#{rotation} #{x} #{y})"|
+      if rotation == 0 do
+        ""
+      else
+        ~s| transform="rotate(#{rotation} #{x} #{y})"|
+      end
 
     [
       ~s|<text x="|,

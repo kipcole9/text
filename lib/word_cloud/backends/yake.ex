@@ -98,20 +98,34 @@ defmodule Text.WordCloud.Backends.YAKE do
     documents
     |> Enum.flat_map(&split_sentences(&1, locale))
     |> Enum.map(&split_words(&1, locale))
-    |> Enum.reject(&(&1 == []))
+    |> Enum.filter(&match?([_ | _], &1))
   end
 
   # See `Text.WordCloud.Tokens` for why we normalise whitespace before
   # sentence breaking.
-  defp split_sentences(text, nil), do: text |> normalise_whitespace() |> Segment.sentences()
+  defp split_sentences(text, nil) do
+    text
+    |> normalise_whitespace()
+    |> Segment.sentences()
+  end
 
-  defp split_sentences(text, locale),
-    do: text |> normalise_whitespace() |> Segment.sentences(locale: locale)
+  defp split_sentences(text, locale) do
+    text
+    |> normalise_whitespace()
+    |> Segment.sentences(locale: locale)
+  end
 
-  defp normalise_whitespace(text), do: String.replace(text, ~r/\s+/u, " ")
+  defp normalise_whitespace(text) do
+    String.replace(text, ~r/\s+/u, " ")
+  end
 
-  defp split_words(text, nil), do: Segment.words(text)
-  defp split_words(text, locale), do: Segment.words(text, locale: locale)
+  defp split_words(text, nil) do
+    Segment.words(text)
+  end
+
+  defp split_words(text, locale) do
+    Segment.words(text, locale: locale)
+  end
 
   # ---- per-word statistics --------------------------------------------
 
@@ -165,8 +179,8 @@ defmodule Text.WordCloud.Backends.YAKE do
   defp new_word_stats(cased, sentence_index, position, left, right) do
     %{
       tf: 1,
-      tf_uppercase: if(uppercase_initial?(cased, position), do: 1, else: 0),
-      tf_acronym: if(acronym?(cased), do: 1, else: 0),
+      tf_uppercase: one_if(uppercase_initial?(cased, position)),
+      tf_acronym: one_if(acronym?(cased)),
       sentence_indices: MapSet.new([sentence_index]),
       left_neighbours: bump(%{}, left),
       right_neighbours: bump(%{}, right)
@@ -176,25 +190,44 @@ defmodule Text.WordCloud.Backends.YAKE do
   defp update_word_stats(stats, cased, sentence_index, position, left, right) do
     %{
       tf: stats.tf + 1,
-      tf_uppercase: stats.tf_uppercase + if(uppercase_initial?(cased, position), do: 1, else: 0),
-      tf_acronym: stats.tf_acronym + if(acronym?(cased), do: 1, else: 0),
+      tf_uppercase: stats.tf_uppercase + one_if(uppercase_initial?(cased, position)),
+      tf_acronym: stats.tf_acronym + one_if(acronym?(cased)),
       sentence_indices: MapSet.put(stats.sentence_indices, sentence_index),
       left_neighbours: bump(stats.left_neighbours, left),
       right_neighbours: bump(stats.right_neighbours, right)
     }
   end
 
-  defp bump(map, nil), do: map
-  defp bump(map, key), do: Map.update(map, key, 1, &(&1 + 1))
+  # One for an occurrence that has the property, zero for one that does not.
+  defp one_if(true) do
+    1
+  end
+
+  defp one_if(false) do
+    0
+  end
+
+  defp bump(map, nil) do
+    map
+  end
+
+  defp bump(map, key) do
+    Map.update(map, key, 1, &(&1 + 1))
+  end
 
   # First-position uppercase tokens are excluded — the casing feature
   # rewards mid-sentence capitalisation (likely proper nouns) only.
-  defp uppercase_initial?(_word, 0), do: false
+  defp uppercase_initial?(_word, 0) do
+    false
+  end
 
   defp uppercase_initial?(word, _position) do
-    case String.first(word) do
-      nil -> false
-      first -> first == String.upcase(first) and first != String.downcase(first)
+    first = String.first(word)
+
+    if is_nil(first) do
+      false
+    else
+      first == String.upcase(first) and first != String.downcase(first)
     end
   end
 
@@ -245,13 +278,25 @@ defmodule Text.WordCloud.Backends.YAKE do
   defp relatedness_factor(neighbours, tf, _window) do
     distinct = map_size(neighbours)
     total = Enum.sum(Map.values(neighbours))
-    if total == 0, do: 0.0, else: distinct / max(tf, total)
+
+    if total == 0 do
+      0.0
+    else
+      distinct / max(tf, total)
+    end
   end
 
-  defp mean([]), do: 0.0
-  defp mean(values), do: Enum.sum(values) / length(values)
+  defp mean([]) do
+    0.0
+  end
 
-  defp stdev([], _), do: 0.0
+  defp mean(values) do
+    Enum.sum(values) / length(values)
+  end
+
+  defp stdev([], _) do
+    0.0
+  end
 
   defp stdev(values, mean) do
     values
@@ -262,7 +307,11 @@ defmodule Text.WordCloud.Backends.YAKE do
   end
 
   defp median(set) do
-    sorted = set |> MapSet.to_list() |> Enum.sort()
+    sorted =
+      set
+      |> MapSet.to_list()
+      |> Enum.sort()
+
     n = length(sorted)
 
     case n do
@@ -301,7 +350,12 @@ defmodule Text.WordCloud.Backends.YAKE do
       end)
 
     Enum.map(counts, fn {tokens, count} ->
-      kind = if length(tokens) == 1, do: :word, else: :phrase
+      kind =
+        case tokens do
+          [_single] -> :word
+          _phrase -> :phrase
+        end
+
       raw = combine(tokens, count, word_scores, stopwords)
       {tokens, raw, count, kind}
     end)
@@ -336,7 +390,11 @@ defmodule Text.WordCloud.Backends.YAKE do
   # most-frequent original casing for each folded token.
   defp finalise(scored_candidates, case_fold?, original_sentences, folded_sentences) do
     surface_forms =
-      if case_fold?, do: nil, else: most_frequent_casings(original_sentences, folded_sentences)
+      if case_fold? do
+        nil
+      else
+        most_frequent_casings(original_sentences, folded_sentences)
+      end
 
     Enum.map(scored_candidates, fn {tokens, raw, count, kind} ->
       term =

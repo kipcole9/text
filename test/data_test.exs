@@ -59,8 +59,11 @@ defmodule Text.DataTest do
 
   describe "cache_path/2 and bundled_path/2" do
     test "compose paths under the configured directories" do
-      assert Data.cache_path(:foo, "bar.tsv") |> Path.basename() == "bar.tsv"
-      assert Data.bundled_path(:foo, "bar.tsv") |> Path.basename() == "bar.tsv"
+      assert Data.cache_path(:foo, "bar.tsv")
+             |> Path.basename() == "bar.tsv"
+
+      assert Data.bundled_path(:foo, "bar.tsv")
+             |> Path.basename() == "bar.tsv"
     end
   end
 end

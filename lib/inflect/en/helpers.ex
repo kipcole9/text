@@ -32,7 +32,11 @@ defmodule Text.Inflect.En.Helpers do
             |> Enum.reject(&(&1 == "->"))
             |> Enum.map(&String.replace(&1, " ->", ""))
             |> Enum.map(fn x ->
-              if String.contains?(x, "|"), do: String.split(x, "|"), else: x
+              if String.contains?(x, "|") do
+                String.split(x, "|")
+              else
+                x
+              end
             end)
             |> Enum.chunk_every(2)
             |> Map.new(&List.to_tuple/1)
@@ -135,22 +139,35 @@ defmodule Text.Inflect.En.Helpers do
                            into: %{},
                            do: {plural, singular}
 
-  @doc false
-  def irregular_singular(word, :modern), do: Map.get(@irregular_to_singular_modern, word)
-  def irregular_singular(word, :classical), do: Map.get(@irregular_to_singular_classical, word)
+  @vowels ["a", "e", "i", "o", "u"]
 
   @doc false
-  def pronoun_singular(word), do: Map.get(@pronoun_to_singular, word)
+  def irregular_singular(word, :modern) do
+    Map.get(@irregular_to_singular_modern, word)
+  end
+
+  def irregular_singular(word, :classical) do
+    Map.get(@irregular_to_singular_classical, word)
+  end
 
   @doc false
-  def known_irregular_plural?(word, :modern),
-    do: Map.has_key?(@irregular_to_singular_modern, word)
-
-  def known_irregular_plural?(word, :classical),
-    do: Map.has_key?(@irregular_to_singular_classical, word)
+  def pronoun_singular(word) do
+    Map.get(@pronoun_to_singular, word)
+  end
 
   @doc false
-  def known_pronoun_plural?(word), do: Map.has_key?(@pronoun_to_singular, word)
+  def known_irregular_plural?(word, :modern) do
+    Map.has_key?(@irregular_to_singular_modern, word)
+  end
+
+  def known_irregular_plural?(word, :classical) do
+    Map.has_key?(@irregular_to_singular_classical, word)
+  end
+
+  @doc false
+  def known_pronoun_plural?(word) do
+    Map.has_key?(@pronoun_to_singular, word)
+  end
 
   def pluralize_auxillary_irregular do
     @pluralize_auxillary_irregular
@@ -260,14 +277,18 @@ defmodule Text.Inflect.En.Helpers do
     @non_inflecting_nouns
   end
 
-  @vowels ["a", "e", "i", "o", "u"]
   def vowel?(word, pos) do
     String.at(word, pos) in @vowels
   end
 
   def irregular_noun(word, mode) do
     [modern, classical] = Map.fetch!(@irregular, word)
-    if mode == :modern, do: modern, else: classical
+
+    if mode == :modern do
+      modern
+    else
+      classical
+    end
   end
 
   def irregular_verb(word) do
@@ -276,13 +297,23 @@ defmodule Text.Inflect.En.Helpers do
 
   def pronoun(word, mode) do
     [modern, classical] = Map.fetch!(@pronouns, word)
-    if mode == :modern, do: modern, else: classical
+
+    if mode == :modern do
+      modern
+    else
+      classical
+    end
   end
 
   def personal_possessive(word) do
     Map.fetch!(@personal_possessive, word)
   end
 
-  def starts_with_upper?(<<char::utf8, _rest::binary>>) when char in ?A..?Z, do: true
-  def starts_with_upper?(_word), do: false
+  def starts_with_upper?(<<char::utf8, _rest::binary>>) when char in ?A..?Z do
+    true
+  end
+
+  def starts_with_upper?(_word) do
+    false
+  end
 end

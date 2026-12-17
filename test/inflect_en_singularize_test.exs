@@ -151,7 +151,10 @@ defmodule Text.Inflect.EnSingularizeTest do
       )
 
       for plural <- plurals do
-        round_trip = plural |> En.singularize() |> En.pluralize_noun()
+        round_trip =
+          plural
+          |> En.singularize()
+          |> En.pluralize_noun()
 
         assert round_trip == plural,
                "round-trip failed: pluralize(singularize(#{plural})) = #{round_trip}"

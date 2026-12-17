@@ -132,7 +132,8 @@ defmodule Text.ReadabilityTest do
     test "metrics/2 returns all keys" do
       m = Readability.metrics(@short)
 
-      assert Map.keys(m) |> Enum.sort() ==
+      assert Map.keys(m)
+             |> Enum.sort() ==
                [
                  :ari,
                  :coleman_liau,

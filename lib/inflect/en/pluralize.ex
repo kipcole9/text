@@ -10,6 +10,40 @@ defmodule Text.Inflect.En.Pluralize do
   @inflections File.read!(@saved_data_path)
                |> :erlang.binary_to_term()
 
+  @irregular_suffix_rules [
+    {"man", "men"},
+    {"louse", "lice"},
+    {"mouse", "mice"},
+    {"tooth", "teeth"},
+    {"goose", "geese"},
+    {"foot", "feet"},
+    {"zoon", "zoa"},
+    {"cis", "ces"},
+    {"sis", "ses"},
+    {"xis", "xes"}
+  ]
+
+  # Category-driven classical plurals: each rule is `{from, to,
+  # action}`. Actions are `:keep` (return the word), `{:replace, from,
+  # to}`, or `{:append, chars}`.
+  @classical_category_rules [
+    {"-en", "-ina", {:replace, "en", "ina"}},
+    {"-a", "-ata", {:append, "ta"}},
+    {"-is", "-ides", {:replace, "is", "ides"}},
+    {"-us", "-i", {:replace, "us", "i"}},
+    {"-us", "-us", :keep},
+    {"-o", "-i", {:replace, "o", "i"}},
+    {"-", "-i", {:append, "i"}},
+    {"-", "-im", {:append, "im"}}
+  ]
+
+  @ves_f_suffixes ~w(alf elf olf arf)
+
+  @ves_fe_suffixes ~w(nife life wife)
+
+  @generals @inflections
+            |> Map.get("a26")
+
   @doc false
   def inflections do
     @inflections
@@ -71,22 +105,11 @@ defmodule Text.Inflect.En.Pluralize do
   #         if suffix(-zoon),     return inflection(-zoon,-zoa)
   #         if suffix(-[csx]is),  return inflection(-is,-es)
 
-  @irregular_suffix_rules [
-    {"man", "men"},
-    {"louse", "lice"},
-    {"mouse", "mice"},
-    {"tooth", "teeth"},
-    {"goose", "geese"},
-    {"foot", "feet"},
-    {"zoon", "zoa"},
-    {"cis", "ces"},
-    {"sis", "ses"},
-    {"xis", "xes"}
-  ]
-
   def irregular_suffix?(word, _mode) do
     Enum.find_value(@irregular_suffix_rules, fn {from, to} ->
-      if suffix?(word, from), do: replace_suffix(word, from, to)
+      if suffix?(word, from) do
+        replace_suffix(word, from, to)
+      end
     end)
   end
 
@@ -162,29 +185,25 @@ defmodule Text.Inflect.En.Pluralize do
     end
   end
 
-  # Category-driven classical plurals: each rule is `{from, to,
-  # action}`. Actions are `:keep` (return the word), `{:replace, from,
-  # to}`, or `{:append, chars}`.
-  @classical_category_rules [
-    {"-en", "-ina", {:replace, "en", "ina"}},
-    {"-a", "-ata", {:append, "ta"}},
-    {"-is", "-ides", {:replace, "is", "ides"}},
-    {"-us", "-i", {:replace, "us", "i"}},
-    {"-us", "-us", :keep},
-    {"-o", "-i", {:replace, "o", "i"}},
-    {"-", "-i", {:append, "i"}},
-    {"-", "-im", {:append, "im"}}
-  ]
-
   defp classical_by_category(word, mode) do
     Enum.find_value(@classical_category_rules, fn {from, to, action} ->
-      if category?(word, from, to, mode), do: apply_classical_action(word, action)
+      if category?(word, from, to, mode) do
+        apply_classical_action(word, action)
+      end
     end)
   end
 
-  defp apply_classical_action(word, :keep), do: word
-  defp apply_classical_action(word, {:replace, from, to}), do: replace_suffix(word, from, to)
-  defp apply_classical_action(word, {:append, chars}), do: word <> chars
+  defp apply_classical_action(word, :keep) do
+    word
+  end
+
+  defp apply_classical_action(word, {:replace, from, to}) do
+    replace_suffix(word, from, to)
+  end
+
+  defp apply_classical_action(word, {:append, chars}) do
+    word <> chars
+  end
 
   # The suffixes -ch, -sh, and -ss all take -es in the plural (churches, classes, etc)...
   #         if suffix(-[cs]h), return inflection(-h,-hes)
@@ -212,9 +231,6 @@ defmodule Text.Inflect.En.Pluralize do
   #
   #         if suffix(-[nlw]ife),
   #                 return inflection(-fe,-ves)
-
-  @ves_f_suffixes ~w(alf elf olf arf)
-  @ves_fe_suffixes ~w(nife life wife)
 
   def ves_plural?(word, _mode) do
     cond do
@@ -305,12 +321,11 @@ defmodule Text.Inflect.En.Pluralize do
   #         if the word is of the form: "<word> <preposition> <words>",
   #                 return "<plural of word> <preposition> <words>"
 
-  @generals @inflections
-            |> Map.get("a26")
-
   for general <- @generals do
     def general?(unquote(general) <> suffix, _mode) do
-      if suffix?(suffix, "l"), do: unquote(general) <> suffix <> "s"
+      if suffix?(suffix, "l") do
+        unquote(general) <> suffix <> "s"
+      end
     end
   end
 

@@ -125,7 +125,9 @@ defmodule Text.Segment do
     |> filter_punctuation(punctuation)
   end
 
-  defp filter_punctuation(tokens, :keep), do: tokens
+  defp filter_punctuation(tokens, :keep) do
+    tokens
+  end
 
   defp filter_punctuation(tokens, :drop) do
     Enum.reject(tokens, &punctuation_only?/1)
@@ -135,13 +137,17 @@ defmodule Text.Segment do
   # Unicode punctuation or symbol category. We don't have direct access
   # to the category from `unicode_string`, but `Regex` covers the same
   # ground via `\p{P}` and `\p{S}`.
-  defp punctuation_only?(""), do: true
+  defp punctuation_only?("") do
+    true
+  end
 
   defp punctuation_only?(token) do
     Regex.match?(~r/^[\p{P}\p{S}]+$/u, token)
   end
 
-  defp locale_option(nil), do: []
+  defp locale_option(nil) do
+    []
+  end
 
   defp locale_option(locale) do
     [locale: Text.Language.to_locale_string(locale)]
@@ -253,7 +259,8 @@ defmodule Text.Segment do
 
   ### Examples
 
-      iex> Text.Segment.stream("Hello world", break: :word) |> Enum.to_list()
+      iex> Text.Segment.stream("Hello world", break: :word)
+      ...> |> Enum.to_list()
       ["Hello", "world"]
 
   """

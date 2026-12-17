@@ -331,8 +331,17 @@ defmodule Text.Similarity do
             acc + count_a * Map.get(b_freq, term, 0)
           end)
 
-        norm_a = a_freq |> Map.values() |> sum_squares() |> :math.sqrt()
-        norm_b = b_freq |> Map.values() |> sum_squares() |> :math.sqrt()
+        norm_a =
+          a_freq
+          |> Map.values()
+          |> sum_squares()
+          |> :math.sqrt()
+
+        norm_b =
+          b_freq
+          |> Map.values()
+          |> sum_squares()
+          |> :math.sqrt()
 
         dot / (norm_a * norm_b)
     end
@@ -373,7 +382,8 @@ defmodule Text.Similarity do
       iex> Text.Similarity.jaro("MARTHA", "MARTHA")
       1.0
 
-      iex> Text.Similarity.jaro("MARTHA", "MARHTA") |> Float.round(4)
+      iex> Text.Similarity.jaro("MARTHA", "MARHTA")
+      ...> |> Float.round(4)
       0.9444
 
   """
@@ -413,7 +423,8 @@ defmodule Text.Similarity do
 
   ### Examples
 
-      iex> Text.Similarity.jaro_winkler("MARTHA", "MARHTA") |> Float.round(4)
+      iex> Text.Similarity.jaro_winkler("MARTHA", "MARHTA")
+      ...> |> Float.round(4)
       0.9611
 
       iex> Text.Similarity.jaro_winkler("MARTHA", "MARTHA")

@@ -43,7 +43,8 @@ defmodule Text.PIITest do
     end
 
     test "types option limits detection" do
-      assert PII.detect("alice@example.com 123-45-6789", types: [:email]) |> length() == 1
+      assert PII.detect("alice@example.com 123-45-6789", types: [:email])
+             |> length() == 1
     end
 
     test "no PII returns empty list" do

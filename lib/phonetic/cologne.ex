@@ -178,64 +178,128 @@ defmodule Text.Phonetic.Cologne do
 
   ## ── walk: produce the raw digit-or-skip stream ──────────────────
 
-  defp walk(letters), do: walk(letters, nil, true, [])
+  defp walk(letters) do
+    walk(letters, nil, true, [])
+  end
 
-  defp walk([], _prev, _initial?, acc), do: Enum.reverse(acc)
+  defp walk([], _prev, _initial?, acc) do
+    Enum.reverse(acc)
+  end
 
   defp walk([c | rest], prev, initial?, acc) do
     code = code_for(c, prev, List.first(rest), initial?)
 
-    case code do
-      :skip -> walk(rest, c, false, acc)
-      digits -> walk(rest, c, false, prepend_digits(digits, acc))
+    if code == :skip do
+      walk(rest, c, false, acc)
+    else
+      walk(rest, c, false, prepend_digits(code, acc))
     end
   end
 
-  defp prepend_digits([], acc), do: acc
-  defp prepend_digits([d | rest], acc), do: prepend_digits(rest, [d | acc])
+  defp prepend_digits([], acc) do
+    acc
+  end
+
+  defp prepend_digits([d | rest], acc) do
+    prepend_digits(rest, [d | acc])
+  end
 
   ## ── per-letter code lookup ──────────────────────────────────────
 
   # H is dropped entirely.
-  defp code_for(?H, _prev, _next, _initial?), do: :skip
+  defp code_for(?H, _prev, _next, _initial?) do
+    :skip
+  end
 
   # Vowels (incl. J, Y) → 0
-  defp code_for(c, _prev, _next, _initial?) when c in @vowels, do: ~c"0"
+  defp code_for(c, _prev, _next, _initial?) when c in @vowels do
+    ~c"0"
+  end
 
-  defp code_for(?B, _prev, _next, _initial?), do: ~c"1"
+  defp code_for(?B, _prev, _next, _initial?) do
+    ~c"1"
+  end
 
-  defp code_for(?P, _prev, ?H, _initial?), do: ~c"3"
-  defp code_for(?P, _prev, _next, _initial?), do: ~c"1"
+  defp code_for(?P, _prev, ?H, _initial?) do
+    ~c"3"
+  end
 
-  defp code_for(c, _prev, next, _initial?) when c in [?D, ?T] and next in @csz, do: ~c"8"
-  defp code_for(c, _prev, _next, _initial?) when c in [?D, ?T], do: ~c"2"
+  defp code_for(?P, _prev, _next, _initial?) do
+    ~c"1"
+  end
 
-  defp code_for(c, _prev, _next, _initial?) when c in [?F, ?V, ?W], do: ~c"3"
-  defp code_for(c, _prev, _next, _initial?) when c in [?G, ?K, ?Q], do: ~c"4"
+  defp code_for(c, _prev, next, _initial?) when c in [?D, ?T] and next in @csz do
+    ~c"8"
+  end
+
+  defp code_for(c, _prev, _next, _initial?) when c in [?D, ?T] do
+    ~c"2"
+  end
+
+  defp code_for(c, _prev, _next, _initial?) when c in [?F, ?V, ?W] do
+    ~c"3"
+  end
+
+  defp code_for(c, _prev, _next, _initial?) when c in [?G, ?K, ?Q] do
+    ~c"4"
+  end
 
   # C in initial position
-  defp code_for(?C, _prev, next, true) when next in @initial_c_to_4, do: ~c"4"
-  defp code_for(?C, _prev, _next, true), do: ~c"8"
+  defp code_for(?C, _prev, next, true) when next in @initial_c_to_4 do
+    ~c"4"
+  end
+
+  defp code_for(?C, _prev, _next, true) do
+    ~c"8"
+  end
 
   # C in medial position
-  defp code_for(?C, prev, _next, false) when prev in @after_for_c4, do: ~c"8"
-  defp code_for(?C, prev, next, false) when next in @medial_c_to_4 and prev not in @ckq, do: ~c"4"
-  defp code_for(?C, _prev, _next, false), do: ~c"8"
+  defp code_for(?C, prev, _next, false) when prev in @after_for_c4 do
+    ~c"8"
+  end
+
+  defp code_for(?C, prev, next, false) when next in @medial_c_to_4 and prev not in @ckq do
+    ~c"4"
+  end
+
+  defp code_for(?C, _prev, _next, false) do
+    ~c"8"
+  end
 
   # X — emits two digits when not after C, K or Q (encodes as if 'KS')
-  defp code_for(?X, prev, _next, _initial?) when prev in @ckq, do: ~c"8"
-  defp code_for(?X, _prev, _next, _initial?), do: ~c"48"
+  defp code_for(?X, prev, _next, _initial?) when prev in @ckq do
+    ~c"8"
+  end
 
-  defp code_for(?L, _prev, _next, _initial?), do: ~c"5"
-  defp code_for(c, _prev, _next, _initial?) when c in [?M, ?N], do: ~c"6"
-  defp code_for(?R, _prev, _next, _initial?), do: ~c"7"
-  defp code_for(c, _prev, _next, _initial?) when c in [?S, ?Z], do: ~c"8"
+  defp code_for(?X, _prev, _next, _initial?) do
+    ~c"48"
+  end
 
-  defp code_for(_other, _prev, _next, _initial?), do: :skip
+  defp code_for(?L, _prev, _next, _initial?) do
+    ~c"5"
+  end
+
+  defp code_for(c, _prev, _next, _initial?) when c in [?M, ?N] do
+    ~c"6"
+  end
+
+  defp code_for(?R, _prev, _next, _initial?) do
+    ~c"7"
+  end
+
+  defp code_for(c, _prev, _next, _initial?) when c in [?S, ?Z] do
+    ~c"8"
+  end
+
+  defp code_for(_other, _prev, _next, _initial?) do
+    :skip
+  end
 
   ## ── post-processing ────────────────────────────────────────────
 
-  defp finalise([]), do: ""
+  defp finalise([]) do
+    ""
+  end
 
   defp finalise([first | _] = codes) do
     codes
@@ -245,11 +309,21 @@ defmodule Text.Phonetic.Cologne do
   end
 
   # Collapse runs of identical adjacent codes.
-  defp collapse_runs(codes), do: collapse_runs(codes, [])
+  defp collapse_runs(codes) do
+    collapse_runs(codes, [])
+  end
 
-  defp collapse_runs([], acc), do: Enum.reverse(acc)
-  defp collapse_runs([c, c | rest], acc), do: collapse_runs([c | rest], acc)
-  defp collapse_runs([c | rest], acc), do: collapse_runs(rest, [c | acc])
+  defp collapse_runs([], acc) do
+    Enum.reverse(acc)
+  end
+
+  defp collapse_runs([c, c | rest], acc) do
+    collapse_runs([c | rest], acc)
+  end
+
+  defp collapse_runs([c | rest], acc) do
+    collapse_runs(rest, [c | acc])
+  end
 
   # Drop every `?0` except the very first code (only if that first code
   # is itself a `0`).

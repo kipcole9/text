@@ -207,7 +207,9 @@ defmodule Text.WordCloudTest do
       defmodule TestBackend do
         @behaviour Text.WordCloud.Backend
         @impl true
-        def score(_input, _options), do: [{"hello", 5, 5, :word}, {"world", 3, 3, :word}]
+        def score(_input, _options) do
+          [{"hello", 5, 5, :word}, {"world", 3, 3, :word}]
+        end
       end
 
       result = WordCloud.terms("anything", scoring: TestBackend)

@@ -166,22 +166,26 @@ defmodule Text.POS do
     # ---- internal -----------------------------------------------------
 
     defp resolve_serving(options) do
-      case Keyword.get(options, :serving) do
-        nil ->
-          model = Keyword.get(options, :model, @default_model)
-          cache_key = {{__MODULE__, :serving}, model}
+      serving = Keyword.get(options, :serving)
 
-          case Text.Cache.fetch(cache_key) do
-            {:ok, serving} ->
-              serving
+      if is_nil(serving) do
+        model = Keyword.get(options, :model, @default_model)
+        cached_serving(model, options)
+      else
+        serving
+      end
+    end
 
-            :error ->
-              serving = build_serving(model, options)
-              Text.Cache.put(cache_key, serving)
-              serving
-          end
+    defp cached_serving(model, options) do
+      cache_key = {{__MODULE__, :serving}, model}
 
-        serving ->
+      case Text.Cache.fetch(cache_key) do
+        {:ok, serving} ->
+          serving
+
+        :error ->
+          serving = build_serving(model, options)
+          Text.Cache.put(cache_key, serving)
           serving
       end
     end
@@ -206,7 +210,11 @@ defmodule Text.POS do
     end
 
     defp default_defn_options do
-      if Code.ensure_loaded?(EXLA), do: [compiler: EXLA], else: []
+      if Code.ensure_loaded?(EXLA) do
+        [compiler: EXLA]
+      else
+        []
+      end
     end
 
     # Penn Treebank / OntoNotes tags are uppercase strings ("NN",
@@ -248,14 +256,18 @@ defmodule Text.POS do
     # Never mint a new atom from a model-supplied label. An unrecognised
     # tag that has no existing atom collapses to `:unknown`.
     defp safe_label_atom(label) do
-      label |> String.downcase() |> String.to_existing_atom()
+      label
+      |> String.downcase()
+      |> String.to_existing_atom()
     rescue
       ArgumentError -> :unknown
     end
 
     defp match_label_prefix(label) do
       Enum.find_value(@label_prefix_rules, fn {prefix, atom} ->
-        if String.starts_with?(label, prefix), do: atom
+        if String.starts_with?(label, prefix) do
+          atom
+        end
       end)
     end
   else

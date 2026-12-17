@@ -105,7 +105,9 @@ defmodule Text.Extract.Link do
   # `position` counts codepoints consumed, `last_safe` is the longest prefix known to be safe,
   # `stack` holds the opening brackets not yet closed in the current part, and `part` is the URL
   # part being scanned, which decides whether a comma separates fields.
-  defp scan([], _position, last_safe, _stack, _part), do: last_safe
+  defp scan([], _position, last_safe, _stack, _part) do
+    last_safe
+  end
 
   defp scan([codepoint | rest], position, last_safe, stack, part) do
     next = position + 1
@@ -119,12 +121,25 @@ defmodule Text.Extract.Link do
     end
   end
 
-  defp enter_part(??, _part), do: :query
-  defp enter_part(?#, _part), do: :fragment
-  defp enter_part(?/, :none), do: :path
-  defp enter_part(_codepoint, part), do: part
+  defp enter_part(??, _part) do
+    :query
+  end
 
-  defp clears_stack?(codepoint, _part) when codepoint in @part_initiators, do: true
+  defp enter_part(?#, _part) do
+    :fragment
+  end
+
+  defp enter_part(?/, :none) do
+    :path
+  end
+
+  defp enter_part(_codepoint, part) do
+    part
+  end
+
+  defp clears_stack?(codepoint, _part) when codepoint in @part_initiators do
+    true
+  end
 
   # `=` and `&` separate fields in a query, and equally in a fragment — text fragments carry
   # `:~:text=` pairs — so a bracket opened in one field cannot be closed in the next. A comma does
@@ -133,11 +148,18 @@ defmodule Text.Extract.Link do
   # These are scoped to their part deliberately. In a path `=` is an ordinary character, and
   # clearing the stack on it there breaks real URLs such as
   # `.../system.net.httpwebrequest(v=VS.100).aspx`, whose parentheses do pair.
-  defp clears_stack?(codepoint, part) when part in [:query, :fragment] and codepoint in [?=, ?&],
-    do: true
+  defp clears_stack?(codepoint, part)
+       when part in [:query, :fragment] and codepoint in [?=, ?&] do
+    true
+  end
 
-  defp clears_stack?(?,, :fragment), do: true
-  defp clears_stack?(_codepoint, _part), do: false
+  defp clears_stack?(?,, :fragment) do
+    true
+  end
+
+  defp clears_stack?(_codepoint, _part) do
+    false
+  end
 
   defp classify(codepoint, rest, position, last_safe, stack, part) do
     next = position + 1
@@ -163,8 +185,13 @@ defmodule Text.Extract.Link do
   end
 
   # Beyond the cap the bracket is not tracked, so a later close cannot match it.
-  defp push(stack, _codepoint) when length(stack) >= @stack_limit, do: stack
-  defp push(stack, codepoint), do: [codepoint | stack]
+  defp push(stack, _codepoint) when length(stack) >= @stack_limit do
+    stack
+  end
+
+  defp push(stack, codepoint) do
+    [codepoint | stack]
+  end
 
   defp close_bracket(codepoint, rest, next, last_safe, [opening | stack], part) do
     if LinkBracket.pair?(codepoint, opening) do
@@ -176,5 +203,7 @@ defmodule Text.Extract.Link do
 
   # A closing bracket with nothing open cannot belong to the link — it is the prose closing around
   # it, as in `(see example.com)`.
-  defp close_bracket(_codepoint, _rest, _next, last_safe, [], _part), do: last_safe
+  defp close_bracket(_codepoint, _rest, _next, last_safe, [], _part) do
+    last_safe
+  end
 end

@@ -119,22 +119,26 @@ defmodule Text.Sentiment.Backends.Bumblebee do
     # ---- internal: serving cache ----------------------------------------
 
     defp resolve_serving(options) do
-      case Keyword.get(options, :serving) do
-        nil ->
-          model = model_id(options)
-          cache_key = {{__MODULE__, :serving}, model}
+      serving = Keyword.get(options, :serving)
 
-          case Text.Cache.fetch(cache_key) do
-            {:ok, serving} ->
-              serving
+      if is_nil(serving) do
+        model = model_id(options)
+        cached_serving(model, options)
+      else
+        serving
+      end
+    end
 
-            :error ->
-              serving = build_serving(model, options)
-              Text.Cache.put(cache_key, serving)
-              serving
-          end
+    defp cached_serving(model, options) do
+      cache_key = {{__MODULE__, :serving}, model}
 
-        serving ->
+      case Text.Cache.fetch(cache_key) do
+        {:ok, serving} ->
+          serving
+
+        :error ->
+          serving = build_serving(model, options)
+          Text.Cache.put(cache_key, serving)
           serving
       end
     end
@@ -159,10 +163,16 @@ defmodule Text.Sentiment.Backends.Bumblebee do
     end
 
     defp default_defn_options do
-      if Code.ensure_loaded?(EXLA), do: [compiler: EXLA], else: []
+      if Code.ensure_loaded?(EXLA) do
+        [compiler: EXLA]
+      else
+        []
+      end
     end
 
-    defp model_id(options), do: Keyword.get(options, :model, @default_model)
+    defp model_id(options) do
+      Keyword.get(options, :model, @default_model)
+    end
 
     # ---- internal: result shaping --------------------------------------
 
@@ -182,15 +192,34 @@ defmodule Text.Sentiment.Backends.Bumblebee do
     # The Cardiff XLM-RoBERTa model uses lowercase string labels
     # ("positive", "negative", "neutral"). Normalise to the same
     # atoms the lexicon backend emits.
-    defp label_to_atom("positive"), do: :positive
-    defp label_to_atom("negative"), do: :negative
-    defp label_to_atom("neutral"), do: :neutral
-    defp label_to_atom("LABEL_0"), do: :negative
-    defp label_to_atom("LABEL_1"), do: :neutral
-    defp label_to_atom("LABEL_2"), do: :positive
+    defp label_to_atom("positive") do
+      :positive
+    end
+
+    defp label_to_atom("negative") do
+      :negative
+    end
+
+    defp label_to_atom("neutral") do
+      :neutral
+    end
+
+    defp label_to_atom("LABEL_0") do
+      :negative
+    end
+
+    defp label_to_atom("LABEL_1") do
+      :neutral
+    end
+
+    defp label_to_atom("LABEL_2") do
+      :positive
+    end
 
     defp label_to_atom(other) when is_binary(other) do
-      other |> String.downcase() |> String.to_existing_atom()
+      other
+      |> String.downcase()
+      |> String.to_existing_atom()
     rescue
       # Never mint a new atom from a model-supplied label.
       ArgumentError -> :neutral
@@ -216,7 +245,9 @@ defmodule Text.Sentiment.Backends.Bumblebee do
       {pos, neg}
     end
 
-    defp normalize_language(nil), do: nil
+    defp normalize_language(nil) do
+      nil
+    end
 
     defp normalize_language(input) do
       Text.Language.normalize(input)

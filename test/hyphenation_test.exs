@@ -168,9 +168,11 @@ defmodule Text.HyphenationTest do
       on_exit(fn ->
         File.rm_rf!(tmp)
 
-        if previous,
-          do: Application.put_env(:text, :data_dir, previous),
-          else: Application.delete_env(:text, :data_dir)
+        if previous do
+          Application.put_env(:text, :data_dir, previous)
+        else
+          Application.delete_env(:text, :data_dir)
+        end
       end)
 
       %{tmp: tmp}
@@ -189,7 +191,8 @@ defmodule Text.HyphenationTest do
 
       # Should succeed without auto-download being enabled because the
       # file is already in :data_dir.
-      assert Hyphenation.points("hyphenation", language: :de) |> is_list()
+      assert Hyphenation.points("hyphenation", language: :de)
+             |> is_list()
     end
 
     test "load_language/1 returns the config hint with auto-download disabled" do

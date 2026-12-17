@@ -80,7 +80,11 @@ defmodule Mix.Tasks.Text.GenStopwords do
   end
 
   defp write_language!(dir, lang, words) when is_list(words) do
-    sorted = words |> Enum.uniq() |> Enum.sort()
+    sorted =
+      words
+      |> Enum.uniq()
+      |> Enum.sort()
+
     path = Path.join(dir, "#{lang}.txt")
     File.write!(path, Enum.map_join(sorted, "\n", & &1) <> "\n")
     {lang, length(sorted)}

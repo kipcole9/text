@@ -81,7 +81,12 @@ defmodule Text.IR do
   def tfidf(%Corpus{} = corpus, doc_id, term) do
     if Text.Options.string?(term) do
       folded = fold_term(corpus, term)
-      tf = corpus.term_frequencies |> Map.get(doc_id, %{}) |> Map.get(folded, 0)
+
+      tf =
+        corpus.term_frequencies
+        |> Map.get(doc_id, %{})
+        |> Map.get(folded, 0)
+
       term_score(corpus, folded, tf)
     else
       0.0

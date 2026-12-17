@@ -119,7 +119,9 @@ defmodule Text.Language.Classifier.Fasttext.Args do
     end
   end
 
-  def decode(_truncated), do: {:error, :truncated_args}
+  def decode(_truncated) do
+    {:error, :truncated_args}
+  end
 
   defp decode_loss(value) do
     case Map.fetch(@loss_names, value) do

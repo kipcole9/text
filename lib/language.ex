@@ -151,7 +151,9 @@ defmodule Text.Language do
   end
 
   def to_locale_string(atom) when is_atom(atom) do
-    atom |> Atom.to_string() |> normalize_locale_string()
+    atom
+    |> Atom.to_string()
+    |> normalize_locale_string()
   end
 
   def to_locale_string(string) when is_binary(string) do
@@ -190,7 +192,9 @@ defmodule Text.Language do
   # input. Unknown or blank subtags collapse to `:und` (BCP-47
   # "undetermined"); downstream lexicon/stopword lookups already treat an
   # unrecognised language as a fall back to their own default.
-  defp to_language_atom(""), do: :und
+  defp to_language_atom("") do
+    :und
+  end
 
   defp to_language_atom(subtag) when is_binary(subtag) do
     String.to_existing_atom(subtag)

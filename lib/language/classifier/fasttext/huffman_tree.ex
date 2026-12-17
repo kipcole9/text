@@ -253,7 +253,9 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
     entries ++ List.duplicate({0, 1.0, 0.0}, pad)
   end
 
-  defp build_internals(nodes, osz, _leaf, _node, i) when i >= 2 * osz - 1, do: nodes
+  defp build_internals(nodes, osz, _leaf, _node, i) when i >= 2 * osz - 1 do
+    nodes
+  end
 
   defp build_internals(nodes, osz, leaf, node, i) do
     {first, leaf, node} = pick_smaller(nodes, leaf, node)
@@ -278,7 +280,13 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
   end
 
   defp pick_smaller(nodes, leaf, node) do
-    leaf_count = if leaf >= 0, do: :array.get(leaf, nodes).count, else: nil
+    leaf_count =
+      if leaf >= 0 do
+        :array.get(leaf, nodes).count
+      else
+        nil
+      end
+
     node_count = :array.get(node, nodes).count
 
     if leaf >= 0 and leaf_count < node_count do

@@ -3,7 +3,8 @@ defmodule Text.EmbeddingTest do
 
   alias Text.Embedding
 
-  @tmp_path System.tmp_dir!() |> Path.join("text_embedding_test")
+  @tmp_path System.tmp_dir!()
+            |> Path.join("text_embedding_test")
 
   setup do
     File.mkdir_p!(@tmp_path)
@@ -102,7 +103,9 @@ defmodule Text.EmbeddingTest do
       assert {:ok, emb} = Embedding.load(path, filter: ["cat", "fox"])
 
       assert emb.n == 2
-      assert Map.keys(emb.vocab) |> Enum.sort() == ["cat", "fox"]
+
+      assert Map.keys(emb.vocab)
+             |> Enum.sort() == ["cat", "fox"]
     end
 
     test ":max_tokens caps the load" do
@@ -144,7 +147,7 @@ defmodule Text.EmbeddingTest do
     end
 
     test "returns nil for missing tokens", %{emb: emb} do
-      assert Embedding.vector(emb, "missing") == nil
+      assert is_nil(Embedding.vector(emb, "missing"))
     end
   end
 
@@ -176,8 +179,8 @@ defmodule Text.EmbeddingTest do
     end
 
     test "missing tokens give nil", %{emb: emb} do
-      assert Embedding.similarity(emb, "a", "missing") == nil
-      assert Embedding.similarity(emb, "missing", "a") == nil
+      assert is_nil(Embedding.similarity(emb, "a", "missing"))
+      assert is_nil(Embedding.similarity(emb, "missing", "a"))
     end
   end
 
@@ -312,10 +315,10 @@ defmodule Text.EmbeddingTest do
 
     test "lookups on a non-embedding or a non-token are empty", %{embeddings: embeddings} do
       for bad <- [nil, 1, :king, %{}, <<0xFF>>] do
-        assert Embedding.vector(bad, "king") == nil
-        assert Embedding.vector(embeddings, bad) == nil
-        assert Embedding.similarity(bad, "king", "queen") == nil
-        assert Embedding.similarity(embeddings, bad, "queen") == nil
+        assert is_nil(Embedding.vector(bad, "king"))
+        assert is_nil(Embedding.vector(embeddings, bad))
+        assert is_nil(Embedding.similarity(bad, "king", "queen"))
+        assert is_nil(Embedding.similarity(embeddings, bad, "queen"))
         assert Embedding.nearest(bad, "king") == []
         assert Embedding.nearest(embeddings, bad) == []
         assert Embedding.analogy(bad, "king", "man", "queen") == []

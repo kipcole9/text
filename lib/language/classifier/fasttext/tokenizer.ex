@@ -93,5 +93,7 @@ defmodule Text.Language.Classifier.Fasttext.Tokenizer do
   end
 
   @compile {:inline, whitespace?: 1}
-  defp whitespace?(byte), do: byte in @whitespace_chars
+  defp whitespace?(byte) do
+    byte in @whitespace_chars
+  end
 end

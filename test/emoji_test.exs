@@ -43,7 +43,10 @@ defmodule Text.EmojiTest do
 
   test "demojize → emojize round-trip on known emoji" do
     text = "I love 🐈 and 🔥 and 💯"
-    assert text |> Emoji.demojize() |> Emoji.emojize() == text
+
+    assert text
+           |> Emoji.demojize()
+           |> Emoji.emojize() == text
   end
 
   test "add_emoji/1 extends the lookup" do
@@ -64,7 +67,7 @@ defmodule Text.EmojiTest do
     end
 
     test "returns nil for unknown emoji" do
-      assert Emoji.sentiment("not_an_emoji_string") == nil
+      assert is_nil(Emoji.sentiment("not_an_emoji_string"))
     end
 
     test "negative emoji yields a negative score" do
@@ -75,7 +78,7 @@ defmodule Text.EmojiTest do
 
   describe "text_sentiment/1" do
     test "returns nil when the text has no scoreable emoji" do
-      assert Emoji.text_sentiment("hello world") == nil
+      assert is_nil(Emoji.text_sentiment("hello world"))
     end
 
     test "averages scores across the emoji in the text" do
@@ -101,8 +104,8 @@ defmodule Text.EmojiTest do
         assert Emoji.strip(text) == ""
         assert Emoji.demojize(text) == ""
         assert Emoji.emojize(text) == ""
-        assert Emoji.sentiment(text) == nil
-        assert Emoji.text_sentiment(text) == nil
+        assert is_nil(Emoji.sentiment(text))
+        assert is_nil(Emoji.text_sentiment(text))
       end
     end
 

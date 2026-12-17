@@ -90,7 +90,9 @@ defmodule Text.Sentiment.Lexicons.AFINN do
               {tag, parse_tsv.(path)}
             end)
 
-  @available @lexicons |> Map.keys() |> Enum.sort()
+  @available @lexicons
+             |> Map.keys()
+             |> Enum.sort()
 
   # ── Negators ─────────────────────────────────────────────────────
   @negators (if File.exists?(@negators_path) do
@@ -108,7 +110,10 @@ defmodule Text.Sentiment.Lexicons.AFINN do
                  end
                end)
                |> Map.new(fn {lang, phrases} ->
-                 {lang, phrases |> Enum.uniq() |> Enum.sort()}
+                 {lang,
+                  phrases
+                  |> Enum.uniq()
+                  |> Enum.sort()}
                end)
              else
                %{}
@@ -127,16 +132,20 @@ defmodule Text.Sentiment.Lexicons.AFINN do
 
   ### Examples
 
-      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:en) |> Map.get("good")
+      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:en)
+      ...> |> Map.get("good")
       3
 
-      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:fr) |> Map.get("excellent")
+      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:fr)
+      ...> |> Map.get("excellent")
       4
 
-      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:emoticon) |> Map.get(":-)")
+      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:emoticon)
+      ...> |> Map.get(":-)")
       2
 
-      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:emoji) |> Map.get("\u{1F602}")
+      iex> Text.Sentiment.Lexicons.AFINN.lexicon(:emoji)
+      ...> |> Map.get("\u{1F602}")
       2
 
   """
@@ -161,7 +170,9 @@ defmodule Text.Sentiment.Lexicons.AFINN do
 
   """
   @spec available() :: [tag()]
-  def available, do: @available
+  def available do
+    @available
+  end
 
   @doc """
   Returns the list of negation phrases for the given language tag,
@@ -176,7 +187,9 @@ defmodule Text.Sentiment.Lexicons.AFINN do
       iex> "not" in Text.Sentiment.Lexicons.AFINN.negators(:en)
       true
 
-      iex> Text.Sentiment.Lexicons.AFINN.negators(:fr) |> Enum.take(1) |> length()
+      iex> Text.Sentiment.Lexicons.AFINN.negators(:fr)
+      ...> |> Enum.take(1)
+      ...> |> length()
       1
 
   """

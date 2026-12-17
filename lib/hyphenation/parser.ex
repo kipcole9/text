@@ -69,7 +69,9 @@ defmodule Text.Hyphenation.Parser do
   # Walk the chars; build `letters` (reversed) and `priorities` (reversed).
   # Invariant: priorities has one more element than letters.
   defp do_split([], letters, priorities) do
-    {letters |> Enum.reverse() |> List.to_string(), Enum.reverse(priorities)}
+    {letters
+     |> Enum.reverse()
+     |> List.to_string(), Enum.reverse(priorities)}
   end
 
   defp do_split([c | rest], letters, [_last | priors_tail]) when c >= ?0 and c <= ?9 do

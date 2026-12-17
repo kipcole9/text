@@ -54,10 +54,12 @@ defmodule Text.Extract do
 
   ## Examples
 
-      iex> Text.Extract.urls("see http://example.com today") |> Enum.map(& &1.url)
+      iex> Text.Extract.urls("see http://example.com today")
+      ...> |> Enum.map(& &1.url)
       ["http://example.com"]
 
-      iex> Text.Extract.urls("foo.com bar.net baz.org") |> Enum.map(& &1.url)
+      iex> Text.Extract.urls("foo.com bar.net baz.org")
+      ...> |> Enum.map(& &1.url)
       ["foo.com", "bar.net", "baz.org"]
 
       iex> Text.Extract.urls("see http://en.wikipedia.org/wiki/URI_(disambiguation).")
@@ -118,7 +120,8 @@ defmodule Text.Extract do
       iex> {r.url, r.host, r.span}
       {"http://example.com", "example.com", {4, 18}}
 
-      iex> Text.Extract.urls("nothing here") |> length()
+      iex> Text.Extract.urls("nothing here")
+      ...> |> length()
       0
 
   """
@@ -187,7 +190,8 @@ defmodule Text.Extract do
       iex> {r.email, r.local, r.host}
       {"alice@example.com", "alice", "example.com"}
 
-      iex> Text.Extract.emails("no email here") |> length()
+      iex> Text.Extract.emails("no email here")
+      ...> |> length()
       0
 
   """

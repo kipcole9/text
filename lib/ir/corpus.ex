@@ -119,7 +119,13 @@ defmodule Text.IR.Corpus do
 
     dfs = compute_dfs(tfs)
     n_docs = length(documents)
-    avg_len = if n_docs == 0, do: 0.0, else: total_terms / n_docs
+
+    avg_len =
+      if n_docs == 0 do
+        0.0
+      else
+        total_terms / n_docs
+      end
 
     %__MODULE__{
       documents: Map.new(indexed, fn {doc, id} -> {id, doc} end),
@@ -194,8 +200,13 @@ defmodule Text.IR.Corpus do
     &Segment.words/1
   end
 
-  defp maybe_fold_case(terms, false), do: terms
-  defp maybe_fold_case(terms, true), do: Enum.map(terms, &String.downcase/1)
+  defp maybe_fold_case(terms, false) do
+    terms
+  end
+
+  defp maybe_fold_case(terms, true) do
+    Enum.map(terms, &String.downcase/1)
+  end
 
   defp count_terms(terms) do
     Enum.reduce(terms, %{}, fn term, acc ->

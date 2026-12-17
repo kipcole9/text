@@ -120,7 +120,10 @@ defmodule Text.Language.Classifier.Fasttext.FeaturesTest do
                   "`python3 priv/scripts/generate_features_fixtures.py`."
 
         true ->
-          fixture = @fixture_path |> File.read!() |> :json.decode()
+          fixture =
+            @fixture_path
+            |> File.read!()
+            |> :json.decode()
 
           {:ok, model} =
             Text.Language.Classifier.Fasttext.ModelLoader.load(@model_path)
@@ -209,8 +212,13 @@ defmodule Text.Language.Classifier.Fasttext.FeaturesTest do
     end
   end
 
-  defp first_diff_index([a | as], [a | bs]), do: 1 + first_diff_index(as, bs)
-  defp first_diff_index(_, _), do: 0
+  defp first_diff_index([a | as], [a | bs]) do
+    1 + first_diff_index(as, bs)
+  end
+
+  defp first_diff_index(_, _) do
+    0
+  end
 
   describe "extract/2 — invalid input" do
     test "is empty for text that is not a binary or a model that is not a model" do

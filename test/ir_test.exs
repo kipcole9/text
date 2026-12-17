@@ -170,15 +170,28 @@ defmodule Text.IRTest do
     end
 
     test "scorer: :tfidf option", %{corpus: corpus} do
-      bm25_top = corpus |> IR.search("cat sat", scorer: :bm25) |> hd() |> elem(0)
-      tfidf_top = corpus |> IR.search("cat sat", scorer: :tfidf) |> hd() |> elem(0)
+      bm25_top =
+        corpus
+        |> IR.search("cat sat", scorer: :bm25)
+        |> hd()
+        |> elem(0)
+
+      tfidf_top =
+        corpus
+        |> IR.search("cat sat", scorer: :tfidf)
+        |> hd()
+        |> elem(0)
 
       # On this small corpus both rankers should agree on the top doc.
       assert bm25_top == tfidf_top
     end
 
     test "results are sorted descending by score", %{corpus: corpus} do
-      scores = corpus |> IR.search("cat sat the") |> Enum.map(&elem(&1, 1))
+      scores =
+        corpus
+        |> IR.search("cat sat the")
+        |> Enum.map(&elem(&1, 1))
+
       assert scores == Enum.sort(scores, :desc)
     end
   end

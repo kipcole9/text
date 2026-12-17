@@ -207,10 +207,10 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
     # multi-script languages — Serbian (Latn vs Cyrl), Uzbek, Azerbaijani,
     # etc. — the script does matter and gets forwarded.
     script =
-      if script_override != nil do
-        script_override
-      else
+      if is_nil(script_override) do
         meaningful_script(detection.script)
+      else
+        script_override
       end
 
     if Code.ensure_loaded?(Localize) do
@@ -268,8 +268,9 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
     {:ok, language}
   end
 
-  defp canonical_locale_id(%{canonical_locale_id: id}) when is_binary(id) and id != "",
-    do: id
+  defp canonical_locale_id(%{canonical_locale_id: id}) when is_binary(id) and id != "" do
+    id
+  end
 
   defp canonical_locale_id(%{language: lang, script: script, territory: territory}) do
     [to_string(lang), to_string(script), to_string(territory)]
@@ -285,13 +286,19 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
         chosen_region = region_override || default_region
         chosen_script = script || default_script
 
-        {:ok, [language, to_string(chosen_script), to_string(chosen_region)] |> Enum.join("-")}
+        {:ok,
+         [language, to_string(chosen_script), to_string(chosen_region)]
+         |> Enum.join("-")}
 
       :error ->
         case fallback do
           :tag_with_script when script not in [nil, :Zyyy, :Zzzz] ->
             tag = [language, to_string(script), region_override && to_string(region_override)]
-            {:ok, tag |> Enum.reject(&is_nil/1) |> Enum.join("-")}
+
+            {:ok,
+             tag
+             |> Enum.reject(&is_nil/1)
+             |> Enum.join("-")}
 
           _ ->
             if region_override do
@@ -314,17 +321,39 @@ defmodule Text.Language.Classifier.Fasttext.Locale do
   # for "common" and "unknown") add no information to the locale tag.
   # Folding them to nil lets CLDR's likely-subtags pick the correct full
   # script (`Hans`, `Jpan`, `Kore`).
-  defp meaningful_script(:Hani), do: nil
-  defp meaningful_script(:Hira), do: nil
-  defp meaningful_script(:Kana), do: nil
-  defp meaningful_script(:Hang), do: nil
-  defp meaningful_script(:Zyyy), do: nil
-  defp meaningful_script(:Zzzz), do: nil
-  defp meaningful_script(other), do: other
+  defp meaningful_script(:Hani) do
+    nil
+  end
+
+  defp meaningful_script(:Hira) do
+    nil
+  end
+
+  defp meaningful_script(:Kana) do
+    nil
+  end
+
+  defp meaningful_script(:Hang) do
+    nil
+  end
+
+  defp meaningful_script(:Zyyy) do
+    nil
+  end
+
+  defp meaningful_script(:Zzzz) do
+    nil
+  end
+
+  defp meaningful_script(other) do
+    other
+  end
 
   @doc false
   # Test/introspection helper. Returns the static fallback table.
-  def likely_fallback, do: @likely_fallback
+  def likely_fallback do
+    @likely_fallback
+  end
 
   # Re-export ScriptDetector's typespec without forcing callers to alias.
   @type script :: ScriptDetector.script()

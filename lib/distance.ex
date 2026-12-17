@@ -93,8 +93,13 @@ defmodule Text.Distance do
     end
   end
 
-  defp do_levenshtein([], b), do: length(b)
-  defp do_levenshtein(a, []), do: length(a)
+  defp do_levenshtein([], b) do
+    length(b)
+  end
+
+  defp do_levenshtein(a, []) do
+    length(a)
+  end
 
   defp do_levenshtein(a, b) do
     initial_row = Enum.to_list(0..length(b))
@@ -122,7 +127,12 @@ defmodule Text.Distance do
          prev_diag,
          [next_prev | next_rest]
        ) do
-    cost = if a_char == b_char, do: 0, else: 1
+    cost =
+      if a_char == b_char do
+        0
+      else
+        1
+      end
 
     curr =
       (next_prev + 1)
@@ -218,7 +228,13 @@ defmodule Text.Distance do
   defp fill_damerau_cell(d, a_arr, b_arr, i, j) do
     a_i = elem(a_arr, i - 1)
     b_j = elem(b_arr, j - 1)
-    cost = if a_i == b_j, do: 0, else: 1
+
+    cost =
+      if a_i == b_j do
+        0
+      else
+        1
+      end
 
     base =
       (Map.fetch!(d, {i - 1, j}) + 1)
@@ -322,10 +338,12 @@ defmodule Text.Distance do
       iex> Text.Distance.jaro("MARTHA", "MARTHA")
       0.0
 
-      iex> Text.Distance.jaro("MARTHA", "MARHTA") |> Float.round(4)
+      iex> Text.Distance.jaro("MARTHA", "MARHTA")
+      ...> |> Float.round(4)
       0.0556
 
-      iex> Text.Distance.jaro("DIXON", "DICKSONX") |> Float.round(4)
+      iex> Text.Distance.jaro("DIXON", "DICKSONX")
+      ...> |> Float.round(4)
       0.2333
 
       iex> Text.Distance.jaro("", "")
@@ -375,10 +393,12 @@ defmodule Text.Distance do
 
   ### Examples
 
-      iex> Text.Distance.jaro_winkler("MARTHA", "MARHTA") |> Float.round(4)
+      iex> Text.Distance.jaro_winkler("MARTHA", "MARHTA")
+      ...> |> Float.round(4)
       0.0389
 
-      iex> Text.Distance.jaro_winkler("DIXON", "DICKSONX") |> Float.round(4)
+      iex> Text.Distance.jaro_winkler("DIXON", "DICKSONX")
+      ...> |> Float.round(4)
       0.1867
 
       iex> Text.Distance.jaro_winkler("MARTHA", "MARTHA")
@@ -426,8 +446,15 @@ defmodule Text.Distance do
   end
 
   defp common_prefix_length(a, b, max) do
-    a_prefix = a |> String.graphemes() |> Enum.take(max)
-    b_prefix = b |> String.graphemes() |> Enum.take(max)
+    a_prefix =
+      a
+      |> String.graphemes()
+      |> Enum.take(max)
+
+    b_prefix =
+      b
+      |> String.graphemes()
+      |> Enum.take(max)
 
     a_prefix
     |> Enum.zip(b_prefix)

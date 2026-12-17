@@ -104,11 +104,13 @@ defmodule Mix.Tasks.Text.DownloadUts58 do
   end
 
   # The pre-release tree has no version segment, so this cannot be a single interpolated template.
-  defp linkification_root(@draft_release),
-    do: "https://www.unicode.org/Public/draft/linkification/"
+  defp linkification_root(@draft_release) do
+    "https://www.unicode.org/Public/draft/linkification/"
+  end
 
-  defp linkification_root(release),
-    do: "https://www.unicode.org/Public/#{release}/linkification/"
+  defp linkification_root(release) do
+    "https://www.unicode.org/Public/#{release}/linkification/"
+  end
 
   defp release(options) do
     options[:release] || System.get_env("UNICODE_RELEASE") ||
@@ -146,7 +148,12 @@ defmodule Mix.Tasks.Text.DownloadUts58 do
   end
 
   defp print_diff(path, upstream) do
-    current = if File.exists?(path), do: File.read!(path), else: ""
+    current =
+      if File.exists?(path) do
+        File.read!(path)
+      else
+        ""
+      end
 
     if current == upstream do
       Mix.shell().info("No changes to #{path}.")

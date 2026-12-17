@@ -81,7 +81,11 @@ defmodule Text.WordCloud.Backends.TextRank do
     phrase_candidates = collect_phrase_candidates(sentences, min_n, max_n, ranks)
 
     candidates =
-      if min_n <= 1 and max_n >= 1, do: unigrams ++ phrase_candidates, else: phrase_candidates
+      if min_n <= 1 and max_n >= 1 do
+        unigrams ++ phrase_candidates
+      else
+        phrase_candidates
+      end
 
     Enum.map(candidates, fn {tokens, score, count, kind} ->
       {Enum.join(tokens, " "), score, count, kind}
@@ -118,7 +122,11 @@ defmodule Text.WordCloud.Backends.TextRank do
       |> Enum.chunk_every(window + 1, 1)
       |> Enum.reduce(acc, fn [token | following], acc2 ->
         Enum.reduce(following, acc2, fn other, acc3 ->
-          if other == token, do: acc3, else: add_edge(acc3, token, other)
+          if other == token do
+            acc3
+          else
+            add_edge(acc3, token, other)
+          end
         end)
       end)
     end)
@@ -132,7 +140,9 @@ defmodule Text.WordCloud.Backends.TextRank do
 
   # ---- weighted PageRank ----------------------------------------------
 
-  defp run_page_rank(graph, _damping, _tolerance, _max_iter) when graph == %{}, do: %{}
+  defp run_page_rank(graph, _damping, _tolerance, _max_iter) when graph == %{} do
+    %{}
+  end
 
   defp run_page_rank(graph, damping, tolerance, max_iter) do
     vertices = Map.keys(graph)
@@ -142,7 +152,9 @@ defmodule Text.WordCloud.Backends.TextRank do
     iterate(graph, vertices, initial, damping, tolerance, max_iter)
   end
 
-  defp iterate(_graph, _vertices, ranks, _damping, _tolerance, 0), do: ranks
+  defp iterate(_graph, _vertices, ranks, _damping, _tolerance, 0) do
+    ranks
+  end
 
   defp iterate(graph, vertices, ranks, damping, tolerance, iterations_left) do
     new_ranks =
@@ -151,9 +163,17 @@ defmodule Text.WordCloud.Backends.TextRank do
           graph
           |> Map.fetch!(v)
           |> Enum.reduce(0.0, fn {u, weight}, sum ->
-            u_total = graph |> Map.fetch!(u) |> Map.values() |> Enum.sum()
+            u_total =
+              graph
+              |> Map.fetch!(u)
+              |> Map.values()
+              |> Enum.sum()
 
-            if u_total == 0, do: sum, else: sum + weight / u_total * Map.fetch!(ranks, u)
+            if u_total == 0 do
+              sum
+            else
+              sum + weight / u_total * Map.fetch!(ranks, u)
+            end
           end)
 
         {v, 1.0 - damping + damping * contribution}
@@ -164,9 +184,11 @@ defmodule Text.WordCloud.Backends.TextRank do
         max(max_d, abs(Map.fetch!(new_ranks, v) - Map.fetch!(ranks, v)))
       end)
 
-    if delta < tolerance,
-      do: new_ranks,
-      else: iterate(graph, vertices, new_ranks, damping, tolerance, iterations_left - 1)
+    if delta < tolerance do
+      new_ranks
+    else
+      iterate(graph, vertices, new_ranks, damping, tolerance, iterations_left - 1)
+    end
   end
 
   # ---- phrase candidates -----------------------------------------------
@@ -178,7 +200,9 @@ defmodule Text.WordCloud.Backends.TextRank do
     []
   end
 
-  defp collect_phrase_candidates(_sentences, _min_n, max_n, _ranks) when max_n < 2, do: []
+  defp collect_phrase_candidates(_sentences, _min_n, max_n, _ranks) when max_n < 2 do
+    []
+  end
 
   defp collect_phrase_candidates(sentences, _min_n, max_n, ranks) do
     sentences
@@ -187,7 +211,11 @@ defmodule Text.WordCloud.Backends.TextRank do
         sentence
         |> Enum.chunk_every(n, 1, :discard)
         |> Enum.map(fn chunk ->
-          score = chunk |> Enum.map(&Map.get(ranks, &1, 0.0)) |> Enum.sum()
+          score =
+            chunk
+            |> Enum.map(&Map.get(ranks, &1, 0.0))
+            |> Enum.sum()
+
           {chunk, score}
         end)
       end)

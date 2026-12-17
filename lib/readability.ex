@@ -141,19 +141,11 @@ defmodule Text.Readability do
 
         {
           sy + s,
-          poly + if(s >= @polysyllable_threshold, do: 1, else: 0),
-          long + if(word_len >= @long_word_threshold, do: 1, else: 0),
+          poly + one_if(s >= @polysyllable_threshold),
+          long + one_if(word_len >= @long_word_threshold),
           letters + l,
-          dc +
-            if(letter_word?(word) and not MapSet.member?(@dale_chall_words, word_lower),
-              do: 1,
-              else: 0
-            ),
-          sp +
-            if(letter_word?(word) and not MapSet.member?(@spache_words, word_lower),
-              do: 1,
-              else: 0
-            )
+          dc + one_if(letter_word?(word) and not MapSet.member?(@dale_chall_words, word_lower)),
+          sp + one_if(letter_word?(word) and not MapSet.member?(@spache_words, word_lower))
         }
       end)
 
@@ -198,7 +190,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.flesch("The cat sat on the mat.") |> Float.round(1)
+      iex> Text.Readability.flesch("The cat sat on the mat.")
+      ...> |> Float.round(1)
       116.1
 
   """
@@ -243,7 +236,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.flesch_kincaid("The cat sat on the mat.") |> Float.round(1)
+      iex> Text.Readability.flesch_kincaid("The cat sat on the mat.")
+      ...> |> Float.round(1)
       -1.4
 
   """
@@ -290,7 +284,10 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.gunning_fog("The complicated explanation confused everyone immediately.") |> Float.round(1)
+      iex> Text.Readability.gunning_fog(
+      ...>   "The complicated explanation confused everyone immediately."
+      ...> )
+      ...> |> Float.round(1)
       35.7
 
   """
@@ -335,7 +332,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.smog("The cat sat on the mat. The dog ran fast.") |> is_float()
+      iex> Text.Readability.smog("The cat sat on the mat. The dog ran fast.")
+      ...> |> is_float()
       true
 
   """
@@ -376,7 +374,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.ari("The cat sat on the mat.") |> Float.round(1)
+      iex> Text.Readability.ari("The cat sat on the mat.")
+      ...> |> Float.round(1)
       -5.1
 
   """
@@ -421,7 +420,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.coleman_liau("The cat sat on the mat.") |> Float.round(1)
+      iex> Text.Readability.coleman_liau("The cat sat on the mat.")
+      ...> |> Float.round(1)
       -4.1
 
   """
@@ -467,7 +467,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.lix("The cat sat on the mat.") |> Float.round(1)
+      iex> Text.Readability.lix("The cat sat on the mat.")
+      ...> |> Float.round(1)
       6.0
 
   """
@@ -517,7 +518,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.dale_chall("The cat sat on the mat.") |> is_float()
+      iex> Text.Readability.dale_chall("The cat sat on the mat.")
+      ...> |> is_float()
       true
 
   """
@@ -574,7 +576,8 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.spache("The cat sat on the mat.") |> is_float()
+      iex> Text.Readability.spache("The cat sat on the mat.")
+      ...> |> is_float()
       true
 
   """
@@ -615,7 +618,9 @@ defmodule Text.Readability do
 
   ### Examples
 
-      iex> Text.Readability.metrics("The cat sat on the mat.") |> Map.keys() |> Enum.sort()
+      iex> Text.Readability.metrics("The cat sat on the mat.")
+      ...> |> Map.keys()
+      ...> |> Enum.sort()
       [:ari, :coleman_liau, :dale_chall, :flesch, :flesch_kincaid, :gunning_fog, :lix, :smog, :spache]
 
   """
@@ -674,9 +679,17 @@ defmodule Text.Readability do
     |> Enum.count(&letter?/1)
   end
 
-  defp letter?(c) when c >= ?a and c <= ?z, do: true
-  defp letter?(c) when c >= ?A and c <= ?Z, do: true
-  defp letter?(_), do: false
+  defp letter?(c) when c >= ?a and c <= ?z do
+    true
+  end
+
+  defp letter?(c) when c >= ?A and c <= ?Z do
+    true
+  end
+
+  defp letter?(_) do
+    false
+  end
 
   # Treat tokens with at least one letter as candidates for the
   # easy/difficult check; pure punctuation and digit tokens shouldn't
@@ -687,6 +700,20 @@ defmodule Text.Readability do
     |> Enum.any?(&letter?/1)
   end
 
-  defp safe_div(_numerator, 0), do: 0.0
-  defp safe_div(numerator, denominator), do: numerator / denominator
+  # One for a word that has the property, zero for one that does not.
+  defp one_if(true) do
+    1
+  end
+
+  defp one_if(false) do
+    0
+  end
+
+  defp safe_div(_numerator, 0) do
+    0.0
+  end
+
+  defp safe_div(numerator, denominator) do
+    numerator / denominator
+  end
 end

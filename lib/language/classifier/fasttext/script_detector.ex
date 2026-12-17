@@ -156,9 +156,10 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetector do
 
     # Run the second-pass Hans/Hant disambiguation only when the
     # primary detection settled on generic Han.
-    case iso do
-      :Hani -> han_variant(text)
-      other -> other
+    if iso == :Hani do
+      han_variant(text)
+    else
+      iso
     end
   end
 

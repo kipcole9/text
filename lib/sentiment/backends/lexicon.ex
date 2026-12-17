@@ -21,18 +21,6 @@ defmodule Text.Sentiment.Backends.Lexicon do
 
   @default_language :en
 
-  @impl true
-  def analyze(text, options \\ []) do
-    {language, lexicon, scoring_opts} = resolve_lexicon(Text.Options.keyword(options))
-
-    text
-    |> Lexicon.score(lexicon, scoring_opts)
-    |> Map.put(:language, language)
-    |> Map.put(:backend, __MODULE__)
-  end
-
-  # ---- internal: option resolution ---------------------------------------
-
   @scoring_keys [
     :tokenizer,
     :fold_case,
@@ -48,46 +36,60 @@ defmodule Text.Sentiment.Backends.Lexicon do
     :elision
   ]
 
+  @impl true
+  def analyze(text, options \\ []) do
+    {language, lexicon, scoring_options} = resolve_lexicon(Text.Options.keyword(options))
+
+    text
+    |> Lexicon.score(lexicon, scoring_options)
+    |> Map.put(:language, language)
+    |> Map.put(:backend, __MODULE__)
+  end
+
+  # ---- internal: option resolution ---------------------------------------
+
   defp resolve_lexicon(options) do
-    {scoring_opts, control_opts} = Keyword.split(options, @scoring_keys)
+    {scoring_options, control_options} = Keyword.split(options, @scoring_keys)
 
-    case Text.Options.get(control_opts, :lexicon, nil, &is_map/1) do
-      nil ->
-        language =
-          control_opts
-          |> Keyword.get(:language, @default_language)
-          |> normalize_or_default(@default_language)
+    lexicon = Text.Options.get(control_options, :lexicon, nil, &is_map/1)
 
-        fallback =
-          control_opts
-          |> Keyword.get(:fallback_language, @default_language)
-          |> normalize_or_default(@default_language)
-          |> available_or_default()
+    if is_nil(lexicon) do
+      language =
+        control_options
+        |> Keyword.get(:language, @default_language)
+        |> normalize_or_default(@default_language)
 
-        {used, lexicon} = bundled_or_fallback(language, fallback)
-        {used, lexicon, with_default_negators(scoring_opts, used)}
+      fallback =
+        control_options
+        |> Keyword.get(:fallback_language, @default_language)
+        |> normalize_or_default(@default_language)
+        |> available_or_default()
 
-      lexicon ->
-        language =
-          control_opts
-          |> Keyword.get(:language, :custom)
-          |> normalize_or_default(:custom)
+      {used, lexicon} = bundled_or_fallback(language, fallback)
+      {used, lexicon, with_default_negators(scoring_options, used)}
+    else
+      language =
+        control_options
+        |> Keyword.get(:language, :custom)
+        |> normalize_or_default(:custom)
 
-        {language, lexicon, with_default_negators(scoring_opts, language)}
+      {language, lexicon, with_default_negators(scoring_options, language)}
     end
   end
 
   # Inject the per-language negator list as a default for `Lexicon.score/3`
   # unless the caller has supplied their own `:negators` list.
-  defp with_default_negators(scoring_opts, language) do
-    if Keyword.has_key?(scoring_opts, :negators) do
-      scoring_opts
+  defp with_default_negators(scoring_options, language) do
+    if Keyword.has_key?(scoring_options, :negators) do
+      scoring_options
     else
-      Keyword.put(scoring_opts, :negators, Lexicons.AFINN.negators(language))
+      Keyword.put(scoring_options, :negators, Lexicons.AFINN.negators(language))
     end
   end
 
-  defp normalize_or_default(input, default) when is_nil(input), do: default
+  defp normalize_or_default(input, default) when is_nil(input) do
+    default
+  end
 
   defp normalize_or_default(input, _default) do
     LanguageTag.normalize(input)

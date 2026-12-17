@@ -41,6 +41,10 @@ defmodule Text.Phonetic.Metaphone do
 
   @vowels ~c"AEIOU"
 
+  # Words starting with "AE", "GN", "KN", "PN", "WR" have a silent
+  # first letter (e.g. "knight" → "night", "wright" → "right").
+  @silent_initial_digraphs [{?A, ?E}, {?G, ?N}, {?K, ?N}, {?P, ?N}, {?W, ?R}]
+
   @doc """
   Returns the Metaphone code for an English word.
 
@@ -153,10 +157,6 @@ defmodule Text.Phonetic.Metaphone do
 
   # ---- preprocessing -----------------------------------------------------
 
-  # Words starting with "AE", "GN", "KN", "PN", "WR" have a silent
-  # first letter (e.g. "knight" → "night", "wright" → "right").
-  @silent_initial_digraphs [{?A, ?E}, {?G, ?N}, {?K, ?N}, {?P, ?N}, {?W, ?R}]
-
   defp drop_silent_initial(<<first, second, _rest::binary>> = word) do
     if {first, second} in @silent_initial_digraphs do
       binary_part(word, 1, byte_size(word) - 1)
@@ -165,14 +165,24 @@ defmodule Text.Phonetic.Metaphone do
     end
   end
 
-  defp drop_silent_initial(word), do: word
+  defp drop_silent_initial(word) do
+    word
+  end
 
   # Words starting with "X" begin with /z/ in English (e.g. "Xerox"),
   # so map to S. Words starting with "WH" simplify to "W" — the H is
   # silent in most English varieties (e.g. "what", "where").
-  defp remap_initial(<<?X, rest::binary>>), do: <<?S, rest::binary>>
-  defp remap_initial(<<?W, ?H, rest::binary>>), do: <<?W, rest::binary>>
-  defp remap_initial(word), do: word
+  defp remap_initial(<<?X, rest::binary>>) do
+    <<?S, rest::binary>>
+  end
+
+  defp remap_initial(<<?W, ?H, rest::binary>>) do
+    <<?W, rest::binary>>
+  end
+
+  defp remap_initial(word) do
+    word
+  end
 
   # Adjacent duplicate letters collapse to one — except "CC", which can
   # encode as /ks/ in words like "accent" (handled below in the C rules).
@@ -180,7 +190,9 @@ defmodule Text.Phonetic.Metaphone do
     do_dedupe(word, "")
   end
 
-  defp do_dedupe(<<>>, acc), do: acc
+  defp do_dedupe(<<>>, acc) do
+    acc
+  end
 
   defp do_dedupe(<<a, a, rest::binary>>, acc) when a != ?C do
     do_dedupe(<<a, rest::binary>>, acc)
@@ -198,7 +210,9 @@ defmodule Text.Phonetic.Metaphone do
   # input character processed in the prior step (`0` at the start);
   # rule clauses that need to inspect it pattern-match on integers
   # like `?M`, `?S`, etc.
-  defp walk(<<>>, _prev, acc), do: acc
+  defp walk(<<>>, _prev, acc) do
+    acc
+  end
 
   defp walk(<<char, rest::binary>>, prev, acc) do
     {emit, advance} = encode_char(char, rest, prev, acc)
@@ -219,48 +233,96 @@ defmodule Text.Phonetic.Metaphone do
   # ---- simple consonants -------------------------------------------------
 
   # B: drop final 'B' after 'M' (e.g. "dumb", "climb"). Otherwise emit B.
-  defp encode_char(?B, "", ?M, _acc), do: {"", ""}
-  defp encode_char(?B, rest, _prev, _acc), do: {"B", rest}
+  defp encode_char(?B, "", ?M, _acc) do
+    {"", ""}
+  end
 
-  defp encode_char(?F, rest, _prev, _acc), do: {"F", rest}
-  defp encode_char(?J, rest, _prev, _acc), do: {"J", rest}
-  defp encode_char(?L, rest, _prev, _acc), do: {"L", rest}
-  defp encode_char(?M, rest, _prev, _acc), do: {"M", rest}
-  defp encode_char(?N, rest, _prev, _acc), do: {"N", rest}
-  defp encode_char(?R, rest, _prev, _acc), do: {"R", rest}
-  defp encode_char(?V, rest, _prev, _acc), do: {"F", rest}
-  defp encode_char(?Z, rest, _prev, _acc), do: {"S", rest}
-  defp encode_char(?Q, rest, _prev, _acc), do: {"K", rest}
+  defp encode_char(?B, rest, _prev, _acc) do
+    {"B", rest}
+  end
+
+  defp encode_char(?F, rest, _prev, _acc) do
+    {"F", rest}
+  end
+
+  defp encode_char(?J, rest, _prev, _acc) do
+    {"J", rest}
+  end
+
+  defp encode_char(?L, rest, _prev, _acc) do
+    {"L", rest}
+  end
+
+  defp encode_char(?M, rest, _prev, _acc) do
+    {"M", rest}
+  end
+
+  defp encode_char(?N, rest, _prev, _acc) do
+    {"N", rest}
+  end
+
+  defp encode_char(?R, rest, _prev, _acc) do
+    {"R", rest}
+  end
+
+  defp encode_char(?V, rest, _prev, _acc) do
+    {"F", rest}
+  end
+
+  defp encode_char(?Z, rest, _prev, _acc) do
+    {"S", rest}
+  end
+
+  defp encode_char(?Q, rest, _prev, _acc) do
+    {"K", rest}
+  end
 
   # X: at the start of the word "X" was already remapped to "S" in
   # preprocessing, so any X we see here is mid-word and codes as KS.
-  defp encode_char(?X, rest, _prev, _acc), do: {"KS", rest}
+  defp encode_char(?X, rest, _prev, _acc) do
+    {"KS", rest}
+  end
 
   # Y: silent unless followed by a vowel.
-  defp encode_char(?Y, <<next, _::binary>> = rest, _prev, _acc) when next in @vowels,
-    do: {"Y", rest}
+  defp encode_char(?Y, <<next, _::binary>> = rest, _prev, _acc) when next in @vowels do
+    {"Y", rest}
+  end
 
-  defp encode_char(?Y, rest, _prev, _acc), do: {"", rest}
+  defp encode_char(?Y, rest, _prev, _acc) do
+    {"", rest}
+  end
 
   # ---- C ----------------------------------------------------------------
 
   # CIA → X
-  defp encode_char(?C, <<?I, ?A, _::binary>> = rest, _prev, _acc), do: {"X", rest}
+  defp encode_char(?C, <<?I, ?A, _::binary>> = rest, _prev, _acc) do
+    {"X", rest}
+  end
 
   # CH: 'X' generally, but 'K' inside SCH (Greek-rooted words: "school",
   # "ache", "scheme"). The 'S' immediately preceding signals SCH.
-  defp encode_char(?C, <<?H, rest::binary>>, ?S, _acc), do: {"K", rest}
-  defp encode_char(?C, <<?H, rest::binary>>, _prev, _acc), do: {"X", rest}
+  defp encode_char(?C, <<?H, rest::binary>>, ?S, _acc) do
+    {"K", rest}
+  end
+
+  defp encode_char(?C, <<?H, rest::binary>>, _prev, _acc) do
+    {"X", rest}
+  end
 
   # CK → K (consume both the C and the K so we don't double-emit).
-  defp encode_char(?C, <<?K, rest::binary>>, _prev, _acc), do: {"K", rest}
+  defp encode_char(?C, <<?K, rest::binary>>, _prev, _acc) do
+    {"K", rest}
+  end
 
   # C followed by I/E/Y → S (soft C, as in "ceiling", "city", "cycle").
-  defp encode_char(?C, <<next, _::binary>> = rest, _prev, _acc) when next in ~c"IEY",
-    do: {"S", rest}
+  defp encode_char(?C, <<next, _::binary>> = rest, _prev, _acc) when next in ~c"IEY" do
+    {"S", rest}
+  end
 
   # Default C → K.
-  defp encode_char(?C, rest, _prev, _acc), do: {"K", rest}
+  defp encode_char(?C, rest, _prev, _acc) do
+    {"K", rest}
+  end
 
   # ---- D ----------------------------------------------------------------
 
@@ -270,14 +332,21 @@ defmodule Text.Phonetic.Metaphone do
     {"J", after_g}
   end
 
-  defp encode_char(?D, rest, _prev, _acc), do: {"T", rest}
+  defp encode_char(?D, rest, _prev, _acc) do
+    {"T", rest}
+  end
 
   # ---- G ----------------------------------------------------------------
 
   # G silent before "N" at the end of the word (e.g. "sign", "reign").
-  defp encode_char(?G, <<?N>>, _prev, _acc), do: {"", <<?N>>}
+  defp encode_char(?G, <<?N>>, _prev, _acc) do
+    {"", <<?N>>}
+  end
+
   # G silent in "GNED" at the end (e.g. "resigned").
-  defp encode_char(?G, <<?N, ?E, ?D>>, _prev, _acc), do: {"", <<?N, ?E, ?D>>}
+  defp encode_char(?G, <<?N, ?E, ?D>>, _prev, _acc) do
+    {"", <<?N, ?E, ?D>>}
+  end
 
   # GH: classic rules:
   #   * At end of word → F  (cough → KF, rough → RF, laugh → LF).
@@ -285,7 +354,9 @@ defmodule Text.Phonetic.Metaphone do
   #     bough → B; the G drops and the H drops because it lands
   #     after a consumed G, so nothing emits for either).
   #   * Followed by consonant → silent both letters.
-  defp encode_char(?G, <<?H>>, _prev, _acc), do: {"F", ""}
+  defp encode_char(?G, <<?H>>, _prev, _acc) do
+    {"F", ""}
+  end
 
   defp encode_char(?G, <<?H, rest::binary>>, _prev, _acc) do
     # Drop both G and H; advance past the H so it isn't reprocessed.
@@ -296,10 +367,13 @@ defmodule Text.Phonetic.Metaphone do
   # the duplicate-collapsed G that already emitted, so we don't get
   # here for it — but to be defensive: we don't have GG cases since
   # dedupe handles them.
-  defp encode_char(?G, <<next, _::binary>> = rest, _prev, _acc) when next in ~c"IEY",
-    do: {"J", rest}
+  defp encode_char(?G, <<next, _::binary>> = rest, _prev, _acc) when next in ~c"IEY" do
+    {"J", rest}
+  end
 
-  defp encode_char(?G, rest, _prev, _acc), do: {"K", rest}
+  defp encode_char(?G, rest, _prev, _acc) do
+    {"K", rest}
+  end
 
   # ---- H ----------------------------------------------------------------
 
@@ -310,66 +384,101 @@ defmodule Text.Phonetic.Metaphone do
     {"", rest}
   end
 
-  defp encode_char(?H, "", prev, _acc) when prev in @vowels, do: {"", ""}
-  defp encode_char(?H, rest, _prev, _acc), do: {"H", rest}
+  defp encode_char(?H, "", prev, _acc) when prev in @vowels do
+    {"", ""}
+  end
+
+  defp encode_char(?H, rest, _prev, _acc) do
+    {"H", rest}
+  end
 
   # ---- K ----------------------------------------------------------------
 
   # K silent after C (CK was already handled by C rule, but a stray K
   # after C still needs to be silenced).
-  defp encode_char(?K, rest, ?C, _acc), do: {"", rest}
-  defp encode_char(?K, rest, _prev, _acc), do: {"K", rest}
+  defp encode_char(?K, rest, ?C, _acc) do
+    {"", rest}
+  end
+
+  defp encode_char(?K, rest, _prev, _acc) do
+    {"K", rest}
+  end
 
   # ---- P ----------------------------------------------------------------
 
   # PH → F
-  defp encode_char(?P, <<?H, rest::binary>>, _prev, _acc), do: {"F", rest}
-  defp encode_char(?P, rest, _prev, _acc), do: {"P", rest}
+  defp encode_char(?P, <<?H, rest::binary>>, _prev, _acc) do
+    {"F", rest}
+  end
+
+  defp encode_char(?P, rest, _prev, _acc) do
+    {"P", rest}
+  end
 
   # ---- S ----------------------------------------------------------------
 
   # SH, SIO, SIA → X
-  defp encode_char(?S, <<?H, rest::binary>>, _prev, _acc), do: {"X", rest}
+  defp encode_char(?S, <<?H, rest::binary>>, _prev, _acc) do
+    {"X", rest}
+  end
 
-  defp encode_char(?S, <<?I, n, _::binary>> = rest, _prev, _acc) when n in ~c"OA",
-    do: {"X", rest}
+  defp encode_char(?S, <<?I, n, _::binary>> = rest, _prev, _acc) when n in ~c"OA" do
+    {"X", rest}
+  end
 
-  defp encode_char(?S, rest, _prev, _acc), do: {"S", rest}
+  defp encode_char(?S, rest, _prev, _acc) do
+    {"S", rest}
+  end
 
   # ---- T ----------------------------------------------------------------
 
   # TH → 0 (theta, the unvoiced "th" in "thin")
-  defp encode_char(?T, <<?H, rest::binary>>, _prev, _acc), do: {"0", rest}
+  defp encode_char(?T, <<?H, rest::binary>>, _prev, _acc) do
+    {"0", rest}
+  end
+
   # TIA, TIO → X
-  defp encode_char(?T, <<?I, n, _::binary>> = rest, _prev, _acc) when n in ~c"AO",
-    do: {"X", rest}
+  defp encode_char(?T, <<?I, n, _::binary>> = rest, _prev, _acc) when n in ~c"AO" do
+    {"X", rest}
+  end
 
   # TCH: drop the T (the C will encode as K... wait, C followed by H is
   # X, but here we want to drop both T and emit ch as X). Actually
   # canonical rule: "drop T if followed by CH". So skip T, keep CH for
   # next iteration which will produce X.
-  defp encode_char(?T, <<?C, ?H, _::binary>> = rest, _prev, _acc), do: {"", rest}
+  defp encode_char(?T, <<?C, ?H, _::binary>> = rest, _prev, _acc) do
+    {"", rest}
+  end
 
-  defp encode_char(?T, rest, _prev, _acc), do: {"T", rest}
+  defp encode_char(?T, rest, _prev, _acc) do
+    {"T", rest}
+  end
 
   # ---- W ----------------------------------------------------------------
 
   # W: silent unless followed by a vowel.
-  defp encode_char(?W, <<next, _::binary>> = rest, _prev, _acc) when next in @vowels,
-    do: {"W", rest}
+  defp encode_char(?W, <<next, _::binary>> = rest, _prev, _acc) when next in @vowels do
+    {"W", rest}
+  end
 
-  defp encode_char(?W, rest, _prev, _acc), do: {"", rest}
+  defp encode_char(?W, rest, _prev, _acc) do
+    {"", rest}
+  end
 
   # ---- fallthrough -------------------------------------------------------
 
   # Defensive default: emit the character. Reachable only for input
   # that survived `String.replace(~r/[^A-Z]/, "")` but isn't covered
   # by a rule above — i.e. nothing in normal use.
-  defp encode_char(char, rest, _prev, _acc), do: {<<char>>, rest}
+  defp encode_char(char, rest, _prev, _acc) do
+    {<<char>>, rest}
+  end
 
   # ---- truncation --------------------------------------------------------
 
-  defp maybe_truncate(code, nil), do: code
+  defp maybe_truncate(code, nil) do
+    code
+  end
 
   defp maybe_truncate(code, max) when is_integer(max) and max >= 0 do
     String.slice(code, 0, max)

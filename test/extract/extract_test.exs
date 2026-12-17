@@ -198,7 +198,9 @@ defmodule Text.ExtractTest do
     # Helper: extract the rendered HTML string from the `{:safe, …}`
     # value autolink/2 returns.
     defp render(text, options \\ []) do
-      text |> Extract.autolink(options) |> Phoenix.HTML.safe_to_string()
+      text
+      |> Extract.autolink(options)
+      |> Phoenix.HTML.safe_to_string()
     end
 
     test "returns Phoenix.HTML safe iodata" do
@@ -436,7 +438,10 @@ defmodule Text.ExtractTest do
     end
 
     test "autolink/2 ignores invalid options and applies the defaults" do
-      expected = @text |> Extract.autolink() |> Phoenix.HTML.safe_to_string()
+      expected =
+        @text
+        |> Extract.autolink()
+        |> Phoenix.HTML.safe_to_string()
 
       for options <- @invalid_options do
         result =

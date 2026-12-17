@@ -51,6 +51,24 @@ defmodule Text.Extract.Url do
 
   @default_schemes ~w(http https ftp ftps)
 
+  # The scanner regex is permissive about the host's last label — it
+  # just requires *some* label-shaped token. This function does the
+  # TLD validation that used to live inside the regex (as a 7.5KB
+  # alternation) and additionally truncates the host when a real TLD
+  # appears earlier in the label sequence.
+  #
+  # For `example.com[Hiragana].comtest`: the regex matches all 3 host
+  # labels (and the path). We walk labels right-to-left, asking
+  # `Tld.tld?` for each. `comtest` fails, `comだよね` fails, `com`
+  # succeeds — host truncates to `example.com` and the trailing
+  # `.comtest/path` falls outside the URL.
+  # UTS #46 §4.5 recognises four label separators, not just `.`, so `普遍适用测试。我爱你` is a
+  # two-label host. IDNA maps them all to `.`, but the checks below run on the original host and so
+  # have to split on any of them.
+  @label_separators [".", "\u3002", "\uFF0E", "\uFF61"]
+
+  @label_separator_regex ~r/[.\x{3002}\x{FF0E}\x{FF61}]/u
+
   @doc """
   Validates a URL candidate span.
 
@@ -168,29 +186,19 @@ defmodule Text.Extract.Url do
     end
   end
 
-  defp maybe_twitter_quirks(record, _raw, false), do: {:ok, record}
-  defp maybe_twitter_quirks(record, raw, true), do: Twitter.apply({:ok, record}, raw)
+  defp maybe_twitter_quirks(record, _raw, false) do
+    {:ok, record}
+  end
+
+  defp maybe_twitter_quirks(record, raw, true) do
+    Twitter.apply({:ok, record}, raw)
+  end
 
   # ---- TLD walk and truncation ----------------------------------------
 
-  # The scanner regex is permissive about the host's last label — it
-  # just requires *some* label-shaped token. This function does the
-  # TLD validation that used to live inside the regex (as a 7.5KB
-  # alternation) and additionally truncates the host when a real TLD
-  # appears earlier in the label sequence.
-  #
-  # For `example.com[Hiragana].comtest`: the regex matches all 3 host
-  # labels (and the path). We walk labels right-to-left, asking
-  # `Tld.tld?` for each. `comtest` fails, `comだよね` fails, `com`
-  # succeeds — host truncates to `example.com` and the trailing
-  # `.comtest/path` falls outside the URL.
-  # UTS #46 §4.5 recognises four label separators, not just `.`, so `普遍适用测试。我爱你` is a
-  # two-label host. IDNA maps them all to `.`, but the checks below run on the original host and so
-  # have to split on any of them.
-  @label_separators [".", "\u3002", "\uFF0E", "\uFF61"]
-  @label_separator_regex ~r/[.\x{3002}\x{FF0E}\x{FF61}]/u
-
-  defp split_labels(host), do: String.split(host, @label_separators)
+  defp split_labels(host) do
+    String.split(host, @label_separators)
+  end
 
   # A fully qualified domain name may carry an explicit root label — `foo.example.com.` names the
   # same host as `foo.example.com`. Splitting leaves a trailing empty label, which both the label
@@ -212,11 +220,11 @@ defmodule Text.Extract.Url do
     mid_pos = find_mid_label_tld(host, tld_mode)
 
     cond do
-      label_pos == label_count and mid_pos == nil ->
+      label_pos == label_count and is_nil(mid_pos) ->
         # Full host already ends in a TLD; no truncation.
         {:ok, parsed, raw, span}
 
-      label_pos == nil and mid_pos == nil ->
+      is_nil(label_pos) and is_nil(mid_pos) ->
         # No TLD anywhere in the host.
         {:error, :invalid_tld}
 
@@ -243,8 +251,13 @@ defmodule Text.Extract.Url do
     end
   end
 
-  defp label_byte_offset(_host, nil), do: -1
-  defp label_byte_offset(_host, 0), do: 0
+  defp label_byte_offset(_host, nil) do
+    -1
+  end
+
+  defp label_byte_offset(_host, 0) do
+    0
+  end
 
   # Splitting with the separators kept gives `[label, sep, label, sep, …]`, so the first
   # `2 * count - 1` elements are exactly the labels wanted plus the separators between them. Summing
@@ -258,8 +271,9 @@ defmodule Text.Extract.Url do
     |> Enum.sum()
   end
 
-  defp pick_truncated_host(host, label_pos, nil),
-    do: binary_part(host, 0, label_pos)
+  defp pick_truncated_host(host, label_pos, nil) do
+    binary_part(host, 0, label_pos)
+  end
 
   defp pick_truncated_host(host, label_pos, mid_pos) do
     pos = max(label_pos, mid_pos)
@@ -270,14 +284,19 @@ defmodule Text.Extract.Url do
   # longest valid prefix (i.e. the prefix whose last label is a known
   # TLD). Returns `nil` if no label is a TLD or the host has fewer
   # than 2 labels.
-  defp find_tld_position(labels, _tld_mode) when length(labels) < 2, do: nil
+  defp find_tld_position(labels, _tld_mode) when length(labels) < 2 do
+    nil
+  end
 
   defp find_tld_position(labels, tld_mode) do
     count = length(labels)
 
     Enum.find_value(count..2//-1, fn n ->
       label = Enum.at(labels, n - 1)
-      if known_tld?(label, tld_mode), do: n
+
+      if known_tld?(label, tld_mode) do
+        n
+      end
     end)
   end
 
@@ -316,20 +335,44 @@ defmodule Text.Extract.Url do
   # if the match is an ASCII label preceded by `.` and followed by a
   # non-ASCII codepoint that resolves to a known TLD; otherwise `[]`.
   defp tld_end_position([{start, len}], host, tld_mode) do
-    prev = if start == 0, do: nil, else: :binary.at(host, start - 1)
-    next = if start + len < byte_size(host), do: :binary.at(host, start + len), else: nil
+    prev =
+      if start == 0 do
+        nil
+      else
+        :binary.at(host, start - 1)
+      end
 
-    if prev == ?. and next != nil and next >= 0x80 do
+    next =
+      if start + len < byte_size(host) do
+        :binary.at(host, start + len)
+      else
+        nil
+      end
+
+    if prev == ?. and not is_nil(next) and next >= 0x80 do
       ascii_run = binary_part(host, start, len)
-      if known_tld?(ascii_run, tld_mode), do: [start + len], else: []
+
+      if known_tld?(ascii_run, tld_mode) do
+        [start + len]
+      else
+        []
+      end
     else
       []
     end
   end
 
-  defp all_ascii?(<<>>), do: true
-  defp all_ascii?(<<byte, rest::binary>>) when byte < 0x80, do: all_ascii?(rest)
-  defp all_ascii?(_), do: false
+  defp all_ascii?(<<>>) do
+    true
+  end
+
+  defp all_ascii?(<<byte, rest::binary>>) when byte < 0x80 do
+    all_ascii?(rest)
+  end
+
+  defp all_ascii?(_) do
+    false
+  end
 
   # A label is a "known TLD" if either its raw form (case-folded) or
   # its IDNA-encoded ASCII form is in the bundled set under `mode`.
@@ -348,12 +391,42 @@ defmodule Text.Extract.Url do
   end
 
   defp rebuild_raw(parsed) do
-    scheme_part = if parsed.scheme, do: parsed.scheme <> "://", else: ""
-    userinfo_part = if parsed.userinfo, do: parsed.userinfo <> "@", else: ""
-    port_part = if parsed.port, do: ":" <> Integer.to_string(parsed.port), else: ""
+    scheme_part =
+      if parsed.scheme do
+        parsed.scheme <> "://"
+      else
+        ""
+      end
+
+    userinfo_part =
+      if parsed.userinfo do
+        parsed.userinfo <> "@"
+      else
+        ""
+      end
+
+    port_part =
+      if parsed.port do
+        ":" <> Integer.to_string(parsed.port)
+      else
+        ""
+      end
+
     path_part = parsed.path || ""
-    query_part = if parsed.query, do: "?" <> parsed.query, else: ""
-    fragment_part = if parsed.fragment, do: "#" <> parsed.fragment, else: ""
+
+    query_part =
+      if parsed.query do
+        "?" <> parsed.query
+      else
+        ""
+      end
+
+    fragment_part =
+      if parsed.fragment do
+        "#" <> parsed.fragment
+      else
+        ""
+      end
 
     scheme_part <>
       userinfo_part <>
@@ -439,11 +512,20 @@ defmodule Text.Extract.Url do
 
   # ---- scheme check ----------------------------------------------------
 
-  defp check_scheme(%{scheme: nil}, _schemes, true), do: {:error, :unsupported_scheme}
-  defp check_scheme(%{scheme: nil}, _schemes, false), do: :ok
+  defp check_scheme(%{scheme: nil}, _schemes, true) do
+    {:error, :unsupported_scheme}
+  end
+
+  defp check_scheme(%{scheme: nil}, _schemes, false) do
+    :ok
+  end
 
   defp check_scheme(%{scheme: scheme}, schemes, _require) do
-    if scheme in schemes, do: :ok, else: {:error, :unsupported_scheme}
+    if scheme in schemes do
+      :ok
+    else
+      {:error, :unsupported_scheme}
+    end
   end
 
   # ---- IDNA -----------------------------------------------------------
@@ -474,7 +556,11 @@ defmodule Text.Extract.Url do
   # or trailing dashes/underscores) and looser in others (allows `_`
   # in subdomain labels).
   defp check_host_labels(host) do
-    labels = host |> strip_root_label() |> split_labels()
+    labels =
+      host
+      |> strip_root_label()
+      |> split_labels()
+
     label_count = length(labels)
 
     cond do
@@ -522,7 +608,9 @@ defmodule Text.Extract.Url do
     (tld? or registrable?) and contains_underscore?(label)
   end
 
-  defp contains_underscore?(label), do: String.contains?(label, "_")
+  defp contains_underscore?(label) do
+    String.contains?(label, "_")
+  end
 
   # ---- record builder --------------------------------------------------
 
@@ -545,12 +633,42 @@ defmodule Text.Extract.Url do
   end
 
   defp build_ascii_url(parsed, ascii_host) do
-    scheme_part = if parsed.scheme, do: parsed.scheme <> "://", else: ""
-    userinfo_part = if parsed.userinfo, do: parsed.userinfo <> "@", else: ""
-    port_part = if parsed.port, do: ":" <> Integer.to_string(parsed.port), else: ""
+    scheme_part =
+      if parsed.scheme do
+        parsed.scheme <> "://"
+      else
+        ""
+      end
+
+    userinfo_part =
+      if parsed.userinfo do
+        parsed.userinfo <> "@"
+      else
+        ""
+      end
+
+    port_part =
+      if parsed.port do
+        ":" <> Integer.to_string(parsed.port)
+      else
+        ""
+      end
+
     path_part = parsed.path || ""
-    query_part = if parsed.query, do: "?" <> parsed.query, else: ""
-    fragment_part = if parsed.fragment, do: "#" <> parsed.fragment, else: ""
+
+    query_part =
+      if parsed.query do
+        "?" <> parsed.query
+      else
+        ""
+      end
+
+    fragment_part =
+      if parsed.fragment do
+        "#" <> parsed.fragment
+      else
+        ""
+      end
 
     scheme_part <>
       userinfo_part <>

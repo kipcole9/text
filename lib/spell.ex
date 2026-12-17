@@ -123,7 +123,9 @@ defmodule Text.Spell do
 
   ### Examples
 
-      iex> "speling" |> Text.Spell.candidates(limit: 3) |> Enum.take(1)
+      iex> "speling"
+      ...> |> Text.Spell.candidates(limit: 3)
+      ...> |> Enum.take(1)
       ["spelling"]
 
       iex> Text.Spell.candidates("xqzwt")
@@ -195,7 +197,9 @@ defmodule Text.Spell do
 
   ### Examples
 
-      iex> "spel" |> Text.Spell.edits1() |> Enum.member?("spell")
+      iex> "spel"
+      ...> |> Text.Spell.edits1()
+      ...> |> Enum.member?("spell")
       true
 
   """
@@ -235,7 +239,8 @@ defmodule Text.Spell do
         l <> <<c::utf8>> <> r
       end
 
-    (deletes ++ transposes ++ replaces ++ inserts) |> Enum.uniq()
+    (deletes ++ transposes ++ replaces ++ inserts)
+    |> Enum.uniq()
   end
 
   defp find_candidates(word, max_edit, count) do
@@ -286,6 +291,11 @@ defmodule Text.Spell do
     |> Enum.uniq()
   end
 
-  defp maybe_take(list, :infinity), do: list
-  defp maybe_take(list, n), do: Enum.take(list, n)
+  defp maybe_take(list, :infinity) do
+    list
+  end
+
+  defp maybe_take(list, n) do
+    Enum.take(list, n)
+  end
 end

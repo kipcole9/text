@@ -49,8 +49,8 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
 
   @impl true
   def run(args) do
-    {opts, _, _} = OptionParser.parse(args, switches: [overwrite: :boolean])
-    overwrite? = Keyword.get(opts, :overwrite, false)
+    {options, _, _} = OptionParser.parse(args, switches: [overwrite: :boolean])
+    overwrite? = Keyword.get(options, :overwrite, false)
 
     File.mkdir_p!(@priv_root)
 
@@ -66,22 +66,26 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
   defp generate_language_tsvs(overwrite?) do
     Path.wildcard(Path.join([@data_root, "languages", "AFINN-*.json"]))
     |> Enum.reduce([], fn json_path, acc ->
-      tag = json_path |> Path.basename(".json") |> String.replace_prefix("AFINN-", "")
+      tag =
+        json_path
+        |> Path.basename(".json")
+        |> String.replace_prefix("AFINN-", "")
+
       tsv_path = Path.join(@priv_root, "afinn-#{tag}.tsv")
 
       if not overwrite? and File.exists?(tsv_path) do
         Mix.shell().info("  keeping curated #{tsv_path}")
         acc
       else
-        case json_to_tsv(json_path) do
-          :empty ->
-            Mix.shell().info("  skipping #{json_path} (upstream JSON is empty)")
-            acc
+        tsv = json_to_tsv(json_path)
 
-          tsv ->
-            File.write!(tsv_path, tsv)
-            Mix.shell().info("  wrote #{tsv_path}")
-            [tag | acc]
+        if tsv == :empty do
+          Mix.shell().info("  skipping #{json_path} (upstream JSON is empty)")
+          acc
+        else
+          File.write!(tsv_path, tsv)
+          Mix.shell().info("  wrote #{tsv_path}")
+          [tag | acc]
         end
       end
     end)
@@ -166,7 +170,9 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
     nil
   end
 
-  defp ceil_pos(x) when x > 0, do: trunc(Float.ceil(x))
+  defp ceil_pos(x) when x > 0 do
+    trunc(Float.ceil(x))
+  end
 
   ## ── Negators ──────────────────────────────────────────────────────
 

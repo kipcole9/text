@@ -52,7 +52,7 @@ defmodule Text.WordCloud.Tokens do
       |> Enum.map(&split_words(&1, locale))
       |> Enum.map(&maybe_fold(&1, case_fold?))
       |> Enum.map(&Enum.reject(&1, fn token -> MapSet.member?(stopwords, token) end))
-      |> Enum.reject(&(&1 == []))
+      |> Enum.filter(&match?([_ | _], &1))
 
     tokens = Enum.concat(sentences)
 
@@ -160,11 +160,22 @@ defmodule Text.WordCloud.Tokens do
   @spec stopword_set(keyword()) :: MapSet.t(String.t())
   def stopword_set(options) do
     case Keyword.get(options, :stopwords, :auto) do
-      :none -> MapSet.new()
-      {:extend, extras} -> extend_stopwords(options, extras)
-      %MapSet{} = set -> set
-      list when is_list(list) -> list |> Text.Options.strings() |> MapSet.new()
-      _auto -> auto_stopwords(options)
+      :none ->
+        MapSet.new()
+
+      {:extend, extras} ->
+        extend_stopwords(options, extras)
+
+      %MapSet{} = set ->
+        set
+
+      list when is_list(list) ->
+        list
+        |> Text.Options.strings()
+        |> MapSet.new()
+
+      _auto ->
+        auto_stopwords(options)
     end
   end
 
@@ -224,9 +235,15 @@ defmodule Text.WordCloud.Tokens do
   # boundaries (per UAX #29), which spuriously fragments multi-line
   # input pasted from documents. Collapse all whitespace runs to a
   # single space before segmenting.
-  defp normalise_whitespace(text), do: String.replace(text, ~r/\s+/u, " ")
+  defp normalise_whitespace(text) do
+    String.replace(text, ~r/\s+/u, " ")
+  end
 
-  defp split_into_sentences(text, nil), do: text |> normalise_whitespace() |> Segment.sentences()
+  defp split_into_sentences(text, nil) do
+    text
+    |> normalise_whitespace()
+    |> Segment.sentences()
+  end
 
   defp split_into_sentences(text, locale) when is_binary(locale) do
     text
@@ -234,15 +251,27 @@ defmodule Text.WordCloud.Tokens do
     |> Segment.sentences(locale: locale)
   end
 
-  defp split_words(text, nil), do: Segment.words(text)
+  defp split_words(text, nil) do
+    Segment.words(text)
+  end
 
   defp split_words(text, locale) when is_binary(locale) do
     Segment.words(text, locale: locale)
   end
 
-  defp maybe_fold(tokens, false), do: tokens
-  defp maybe_fold(tokens, true), do: Enum.map(tokens, &String.downcase/1)
+  defp maybe_fold(tokens, false) do
+    tokens
+  end
 
-  defp kind_for(1), do: :word
-  defp kind_for(_), do: :phrase
+  defp maybe_fold(tokens, true) do
+    Enum.map(tokens, &String.downcase/1)
+  end
+
+  defp kind_for(1) do
+    :word
+  end
+
+  defp kind_for(_) do
+    :phrase
+  end
 end
