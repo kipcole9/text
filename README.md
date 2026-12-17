@@ -69,6 +69,24 @@ mix text.download_lid176
 
 For production environments using the optional Bumblebee-backed modules, `mix text.download_models` (plural) pre-fetches every external artefact — `lid.176.bin` plus the default Hugging Face checkpoints — so the first call to each module never hits the network.
 
+## Supervision
+
+`text` starts one process, `Text.Cache`, which owns the ETS table that holds the word-frequency, lemma and hyphenation tables loaded on first use, the emoji and truecasing entries added at runtime, and the Bumblebee servings. The `:text` application starts it under its own supervisor, so nothing more is needed.
+
+To own the supervision yourself, set the dependency to `runtime: false` so the `:text` application is not started, and list `Text.Cache` in your own tree:
+
+```elixir
+# mix.exs
+{:text, "~> 1.1", runtime: false}
+
+# lib/my_app/application.ex
+children = [
+  Text.Cache
+]
+```
+
+`text` has no start-order dependency on other applications. Without `Text.Cache` running every function still works, loading tables and building servings on each call, except `Text.Emoji.add_emoji/1`, `Text.Truecase.add_terms/1` and the `load_language` forms that register a table under a name, which return an error.
+
 ## A taste
 
 ```elixir

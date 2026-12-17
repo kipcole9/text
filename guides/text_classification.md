@@ -190,4 +190,4 @@ def detect_language(text) do
 end
 ```
 
-This pattern loads the model once, keeps it warm in `:persistent_term`, and produces fully-resolved CLDR locales on every call.
+This pattern loads the model once, at application start (the only time `:persistent_term` should be written), keeps it warm, and produces fully-resolved CLDR locales on every call.

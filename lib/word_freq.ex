@@ -32,9 +32,9 @@ defmodule Text.WordFreq do
   `<lang>.tsv` files (with `<word>\\t<count>` per line) into the
   cache directory.
 
-  Frequency tables are loaded lazily on first access and cached in
-  `:persistent_term` for the lifetime of the runtime, so subsequent
-  calls are essentially free.
+  Frequency tables are loaded lazily on first access and kept in
+  `Text.Cache`, one row per word, so subsequent calls are essentially
+  free. A language with no table is remembered as missing for a minute.
 
   ### Language input shapes
 
@@ -56,6 +56,8 @@ defmodule Text.WordFreq do
 
   """
 
+  alias Text.Cache
+  alias Text.Cache.Table
   alias Text.Data
 
   # Languages with bundled compile-time frequency tables. Each
@@ -102,8 +104,8 @@ defmodule Text.WordFreq do
   """
   @spec count(String.t(), keyword()) :: non_neg_integer()
   def count(word, options \\ []) do
-    case word_table(word, options) do
-      {:ok, word, %{counts: counts}} -> Map.get(counts, word, 0)
+    case word_entry(word, options) do
+      {:ok, {count, _rank}, _table} -> count
       :error -> 0
     end
   end
@@ -138,8 +140,8 @@ defmodule Text.WordFreq do
   """
   @spec frequency(String.t(), keyword()) :: float()
   def frequency(word, options \\ []) do
-    case word_table(word, options) do
-      {:ok, word, %{counts: counts, total: total}} -> share(Map.get(counts, word), total)
+    case word_entry(word, options) do
+      {:ok, {count, _rank}, %Table{meta: %{total: total}}} -> share(count, total)
       :error -> 0.0
     end
   end
@@ -218,8 +220,8 @@ defmodule Text.WordFreq do
   """
   @spec rank(String.t(), keyword()) :: pos_integer() | nil
   def rank(word, options \\ []) do
-    case word_table(word, options) do
-      {:ok, word, %{ranks: ranks}} -> Map.get(ranks, word)
+    case word_entry(word, options) do
+      {:ok, {_count, rank}, _table} -> rank
       :error -> nil
     end
   end
@@ -254,8 +256,13 @@ defmodule Text.WordFreq do
 
   def top(n, options) when is_integer(n) and n > 0 do
     case table(options) do
-      {:ok, %{ordered: ordered}} -> Enum.take(ordered, n)
-      :error -> []
+      {:ok, %Table{meta: %{size: size}} = table} when size > 0 ->
+        for rank <- 1..min(n, size) do
+          Cache.get(table, :ranked, rank, nil)
+        end
+
+      _empty_or_none ->
+        []
     end
   end
 
@@ -290,20 +297,28 @@ defmodule Text.WordFreq do
   @spec vocabulary_size(keyword()) :: non_neg_integer()
   def vocabulary_size(options \\ []) do
     case table(options) do
-      {:ok, %{counts: counts}} -> map_size(counts)
+      {:ok, %Table{meta: %{size: size}}} -> size
       :error -> 0
     end
   end
 
-  # The word-to-count map for the `:language` in `options`, resolved
-  # once so that a caller making many lookups (`Text.Spell`) does not
-  # resolve the table for each.
+  # A function returning the count of a lower-case word in the table
+  # for the `:language` in `options`, resolved once so that a caller
+  # making many lookups (`Text.Spell`) does not resolve the table for
+  # each.
   @doc false
-  @spec counts(keyword()) :: %{optional(String.t()) => non_neg_integer()}
-  def counts(options) do
+  @spec counter(keyword()) :: (String.t() -> non_neg_integer())
+  def counter(options) do
     case table(options) do
-      {:ok, %{counts: counts}} -> counts
-      :error -> %{}
+      {:ok, table} -> &table_count(table, &1)
+      :error -> fn _word -> 0 end
+    end
+  end
+
+  defp table_count(table, word) do
+    case Cache.get(table, :words, word, nil) do
+      {count, _rank} -> count
+      nil -> 0
     end
   end
 
@@ -338,7 +353,9 @@ defmodule Text.WordFreq do
 
   * `{:error, exception}` when no table is found for `language`, or
     `tsv_path` cannot be read. Lines that are not `word<TAB>count`
-    with a valid UTF-8 word are skipped.
+    with a valid UTF-8 word are skipped. With a `tsv_path`, also when
+    `Text.Cache` is not running, since there is then nowhere to keep
+    the table under its name.
 
   ### Examples
 
@@ -354,33 +371,37 @@ defmodule Text.WordFreq do
   @spec load_language(atom() | String.t() | struct()) :: :ok | {:error, Exception.t()}
   def load_language(language) do
     with {:ok, data} <- fetch_and_parse_key(lang_key(language)) do
-      cache_put(language, data)
-      cache_put(lang_key(language), data)
+      _table = Cache.store(__MODULE__, lang_key(language), data)
       :ok
     end
   end
 
   @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok | {:error, Exception.t()}
   def load_language(language, tsv_path) do
-    with {:ok, data} <- read_table(tsv_path) do
-      cache_put(language, data)
+    with {:ok, data} <- read_table(tsv_path),
+         :ok <- Cache.require_running() do
+      _table = Cache.store(__MODULE__, {:named, language}, data)
       :ok
     end
   end
 
-  defp word_table(word, options) do
+  # The `{count, rank}` of a word, and the table it is in.
+  defp word_entry(word, options) do
     if Text.Options.string?(word) do
-      word_in_table(String.downcase(word), table(options))
+      entry_in_table(String.downcase(word), table(options))
     else
       :error
     end
   end
 
-  defp word_in_table(word, {:ok, data}) do
-    {:ok, word, data}
+  defp entry_in_table(word, {:ok, table}) do
+    case Cache.get(table, :words, word, nil) do
+      nil -> :error
+      entry -> {:ok, entry, table}
+    end
   end
 
-  defp word_in_table(_word, :error) do
+  defp entry_in_table(_word, :error) do
     :error
   end
 
@@ -391,36 +412,21 @@ defmodule Text.WordFreq do
     |> data_for()
   end
 
+  # A table registered under the language as given (`load_language/2`)
+  # wins; otherwise the table for its language code, loaded on first use.
   defp data_for(input) do
-    case lookup_cached(input) do
-      {:ok, data} -> {:ok, data}
+    case Cache.cached(__MODULE__, {:named, input}) do
+      {:ok, table} -> {:ok, table}
       :error -> data_for_key(lang_key(input))
     end
   end
 
   defp data_for_key(key) do
-    case lookup_cached(key) do
-      {:ok, data} -> {:ok, data}
-      :error -> load_and_cache(key)
-    end
-  end
-
-  # A language with no table is not cached, so it is looked up again on
-  # the next call; nothing is written for it.
-  defp load_and_cache(key) do
-    case load_for_key(key) do
-      {:ok, data} ->
-        cache_put(key, data)
-        {:ok, data}
-
-      {:error, _exception} ->
-        :error
-    end
+    Cache.table(__MODULE__, key, fn -> load_for_key(key) end)
   end
 
   # Bundled tables are read from `priv/` and parsed on first use,
-  # then cached in `:persistent_term` for the lifetime of the
-  # runtime. Compile-time embedding is deliberately avoided here:
+  # then kept in `Text.Cache`. Compile-time embedding is deliberately avoided here:
   # seven 30,000-entry maps as compile-time literals balloon the
   # BEAM file to ~15 MB and slow Dialyzer / OTP load times
   # significantly. First-call parsing is a one-shot ~30 ms.
@@ -455,17 +461,6 @@ defmodule Text.WordFreq do
     {:error, ArgumentError.exception("expected a file path, got: #{inspect(path)}")}
   end
 
-  defp lookup_cached(key) do
-    case :persistent_term.get({__MODULE__, key}, nil) do
-      nil -> :error
-      data -> {:ok, data}
-    end
-  end
-
-  defp cache_put(key, data) do
-    :persistent_term.put({__MODULE__, key}, data)
-  end
-
   defp lang_key(input) do
     input
     |> Text.Language.normalize()
@@ -479,19 +474,25 @@ defmodule Text.WordFreq do
       |> Enum.map(&parse_line/1)
       |> Enum.reject(&is_nil/1)
 
-    counts = Map.new(entries)
-    total = Enum.reduce(entries, 0, fn {_w, c}, acc -> acc + c end)
-
-    ordered =
+    # A word listed twice keeps its last count. Words with equal counts
+    # keep their order in the file.
+    ranked =
       entries
-      |> Enum.sort_by(fn {_w, c} -> -c end)
-
-    ranks =
-      ordered
+      |> Enum.reverse()
+      |> Enum.uniq_by(fn {word, _count} -> word end)
+      |> Enum.reverse()
+      |> Enum.sort_by(fn {_word, count} -> -count end)
       |> Enum.with_index(1)
-      |> Map.new(fn {{word, _count}, rank} -> {word, rank} end)
 
-    %{counts: counts, total: total, ordered: ordered, ranks: ranks}
+    total = Enum.reduce(ranked, 0, fn {{_word, count}, _rank}, acc -> acc + count end)
+
+    %{
+      maps: %{
+        words: Map.new(ranked, fn {{word, count}, rank} -> {word, {count, rank}} end),
+        ranked: Map.new(ranked, fn {entry, rank} -> {rank, entry} end)
+      },
+      meta: %{total: total, size: length(ranked)}
+    }
   end
 
   defp parse_line(line) do

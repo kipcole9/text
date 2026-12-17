@@ -32,8 +32,8 @@ defmodule Text.Hyphenation do
   On-demand loading goes through `Text.Data`, which means:
 
   * Loaded language packs are cached under `:data_dir`
-    (default `~/.cache/text/hyphenation/`) so subsequent calls do
-    no I/O beyond the cache lookup.
+    (default `~/.cache/text/hyphenation/`), and their patterns are
+    kept in `Text.Cache`, so subsequent calls do no I/O.
 
   * Auto-download from upstream is **opt-in**, gated by
     `config :text, auto_download_hyphenation_data: true`. Without
@@ -93,6 +93,8 @@ defmodule Text.Hyphenation do
 
   """
 
+  alias Text.Cache
+  alias Text.Cache.Table
   alias Text.Data
   alias Text.Hyphenation.Parser
 
@@ -238,8 +240,8 @@ defmodule Text.Hyphenation do
     end
   end
 
-  defp language_points(word, {:ok, data}, options, minimum) do
-    {patterns, exceptions, default_left, default_right} = data
+  defp language_points(word, {:ok, %Table{meta: meta} = table}, options, minimum) do
+    %{left_min: default_left, right_min: default_right} = meta
     left_min = Text.Options.get(options, :left_min, minimum || default_left, &minimum?/1)
     right_min = Text.Options.get(options, :right_min, minimum || default_right, &minimum?/1)
 
@@ -247,7 +249,7 @@ defmodule Text.Hyphenation do
     word_len = String.length(word_lower)
 
     word_lower
-    |> raw_points(exceptions, patterns)
+    |> raw_points(table)
     |> Enum.filter(fn p -> p >= left_min and p <= word_len - right_min end)
   end
 
@@ -255,10 +257,10 @@ defmodule Text.Hyphenation do
     []
   end
 
-  defp raw_points(word, exceptions, patterns) do
-    case Map.fetch(exceptions, word) do
-      {:ok, exception_points} -> exception_points
-      :error -> compute_points(word, patterns)
+  defp raw_points(word, table) do
+    case Cache.get(table, :exceptions, word, nil) do
+      nil -> compute_points(word, table)
+      exception_points -> exception_points
     end
   end
 
@@ -401,7 +403,8 @@ defmodule Text.Hyphenation do
 
   * `{:error, exception}` when `language` is not an atom, no pattern
     file is found for it, or the file cannot be read or is not valid
-    UTF-8.
+    UTF-8. With a `tex_path` or options, also when `Text.Cache` is not
+    running, since there is then nowhere to keep the patterns.
 
   ### Examples
 
@@ -442,9 +445,9 @@ defmodule Text.Hyphenation do
   defp load_language_auto(language, options) when is_atom(language) do
     hyph_tag = resolve_hyph_tag(language)
 
-    with {:ok, data} <- fetch_and_parse(hyph_tag, options) do
-      cache_put(language, data)
-      cache_put(hyph_tag, data)
+    with {:ok, data} <- fetch_and_parse(hyph_tag, options),
+         :ok <- require_cache(options) do
+      _table = Cache.store(__MODULE__, hyph_tag, data)
       :ok
     end
   end
@@ -455,8 +458,9 @@ defmodule Text.Hyphenation do
 
   defp load_language_from_path(language, tex_path, options) when is_atom(language) do
     with {:ok, content} <- read_file(tex_path),
-         {:ok, data} <- parse_data(content, options) do
-      cache_put(language, data)
+         {:ok, data} <- parse_data(content, options),
+         :ok <- Cache.require_running() do
+      _table = Cache.store(__MODULE__, {:named, language}, data)
       :ok
     end
   end
@@ -465,41 +469,48 @@ defmodule Text.Hyphenation do
     {:error, not_a_language(language)}
   end
 
+  # Patterns loaded with their own minima are lost without the cache;
+  # patterns loaded as they are would be loaded the same way on use.
+  defp require_cache([]) do
+    :ok
+  end
+
+  defp require_cache(_options) do
+    Cache.require_running()
+  end
+
   defp not_a_language(language) do
     ArgumentError.exception("expected the language to be an atom, got: #{inspect(language)}")
   end
 
+  # Patterns registered under the language as given (`load_language/2,3`)
+  # win, then patterns loaded for its tag with `load_language/1,2`, then
+  # the bundled patterns, then a pattern file loaded on first use.
   defp data_for(input) do
-    case lookup_cached(input) do
-      {:ok, data} -> {:ok, data}
+    case Cache.cached(__MODULE__, {:named, input}) do
+      {:ok, table} -> {:ok, table}
       :error -> data_for_tag(resolve_hyph_tag(input))
     end
   end
 
   defp data_for_tag(hyph_tag) do
-    case lookup_cached(hyph_tag) do
-      {:ok, data} -> {:ok, data}
-      :error -> load_and_cache(hyph_tag)
+    case Cache.cached(__MODULE__, hyph_tag) do
+      {:ok, table} -> {:ok, table}
+      :error -> bundled_or_loaded(hyph_tag)
     end
   end
 
-  # A language with no pattern file is not cached, so it is looked up
-  # again on the next call; nothing is written for it.
-  defp load_and_cache(hyph_tag) do
-    case load_for_tag(hyph_tag) do
-      {:ok, data} ->
-        cache_put(hyph_tag, data)
-        {:ok, data}
-
-      {:error, _exception} ->
-        :error
-    end
-  end
-
-  defp load_for_tag(hyph_tag) do
+  defp bundled_or_loaded(hyph_tag) do
     case Map.fetch(@bundled, hyph_tag) do
-      {:ok, data} -> {:ok, data}
-      :error -> fetch_and_parse(hyph_tag, [])
+      {:ok, {patterns, exceptions, left_min, right_min}} ->
+        {:ok,
+         %Table{
+           data: %{patterns: patterns, exceptions: exceptions},
+           meta: %{left_min: left_min, right_min: right_min}
+         }}
+
+      :error ->
+        Cache.table(__MODULE__, hyph_tag, fn -> fetch_and_parse(hyph_tag, []) end)
     end
   end
 
@@ -534,7 +545,12 @@ defmodule Text.Hyphenation do
       {header_left, header_right} = parse_hyphenmins(content)
       left_min = Text.Options.get(options, :left_min, header_left, &minimum?/1)
       right_min = Text.Options.get(options, :right_min, header_right, &minimum?/1)
-      {:ok, {patterns, exceptions, left_min, right_min}}
+
+      {:ok,
+       %{
+         maps: %{patterns: patterns, exceptions: exceptions},
+         meta: %{left_min: left_min, right_min: right_min}
+       }}
     else
       {:error, ArgumentError.exception("the hyphenation pattern file is not valid UTF-8")}
     end
@@ -554,17 +570,6 @@ defmodule Text.Hyphenation do
       end
 
     {left, right}
-  end
-
-  defp lookup_cached(key) do
-    case :persistent_term.get({__MODULE__, key}, nil) do
-      nil -> :error
-      data -> {:ok, data}
-    end
-  end
-
-  defp cache_put(key, data) do
-    :persistent_term.put({__MODULE__, key}, data)
   end
 
   defp resolve_hyph_tag(input) do
@@ -598,7 +603,7 @@ defmodule Text.Hyphenation do
   # Liang's algorithm: gather pattern priorities at every gap inside
   # the dotted word, then return positions where the maximum priority
   # is odd.
-  defp compute_points(word, patterns) do
+  defp compute_points(word, table) do
     dotted = "." <> word <> "."
     chars = String.to_charlist(dotted)
     n = length(chars)
@@ -611,7 +616,7 @@ defmodule Text.Hyphenation do
         Enum.reduce(1..(n - start), acc, fn len, acc2 ->
           substring = chars |> Enum.slice(start, len) |> List.to_string()
 
-          case Map.get(patterns, substring) do
+          case Cache.get(table, :patterns, substring, nil) do
             nil -> acc2
             pattern_priorities -> apply_priorities(acc2, pattern_priorities, start - 1, gaps)
           end

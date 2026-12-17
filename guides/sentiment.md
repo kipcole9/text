@@ -72,7 +72,7 @@ Enum.take(Text.Sentiment.Lexicons.AFINN.available(), 10)
   {:exla, "~> 0.9", optional: true}
   ```
 
-* **First call is slow.** Cold start downloads ~1.1 GB of model weights and traces the inference graph. Subsequent calls hit a `:persistent_term`-cached `Nx.Serving` and run in single-digit milliseconds.
+* **First call is slow.** Cold start downloads ~1.1 GB of model weights and traces the inference graph. Subsequent calls hit an `Nx.Serving` cached in `Text.Cache` and run in single-digit milliseconds.
 
 * **Pre-download for production:** `mix text.download_models --sentiment`.
 
@@ -188,7 +188,7 @@ For batch labelling pipelines it's often easier to skip the `:label` and bin the
    Text.Sentiment.analyze(text, serving: MyApp.SentimentServing)
    ```
 
-   This skips the `:persistent_term` lazy cache entirely.
+   This skips the lazy `Text.Cache` cache entirely.
 
 3. **Set the global backend in config** so call sites stay backend-agnostic. Tests can override per call with `backend: Text.Sentiment.Backends.Lexicon` for speed.
 

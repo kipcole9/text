@@ -420,10 +420,8 @@ defmodule Text.Emoji do
   end
 
   defp demojize_valid(text, delimiter) do
-    lookup = short_names()
-
     Regex.replace(@extended_pictographic_regex, text, fn match ->
-      case Map.get(lookup, match) do
+      case short_name(match) do
         nil -> match
         name -> delimiter <> name <> delimiter
       end
@@ -470,10 +468,9 @@ defmodule Text.Emoji do
   defp emojize_valid(text, delimiter) do
     delim_pattern = Regex.escape(delimiter)
     pattern = Regex.compile!(delim_pattern <> "([a-z0-9_]+)" <> delim_pattern)
-    reverse = reverse_lookup()
 
     Regex.replace(pattern, text, fn full, name ->
-      case Map.get(reverse, name) do
+      case emoji_named(name) do
         nil -> full
         emoji -> emoji
       end
@@ -588,7 +585,10 @@ defmodule Text.Emoji do
 
   * `:ok`. Entries whose emoji or name is not a valid UTF-8 string or
     an atom are ignored, as is an `entries` that is neither a map nor
-    a list.
+    a list, or
+
+  * `{:error, exception}` when `Text.Cache` is not running, since there
+    is then nowhere to keep the entries.
 
   ### Examples
 
@@ -600,23 +600,20 @@ defmodule Text.Emoji do
       ```
 
   """
-  @spec add_emoji(map() | keyword()) :: :ok
+  @spec add_emoji(map() | keyword()) :: :ok | {:error, Exception.t()}
   def add_emoji(entries) do
-    new_forward =
-      entries
-      |> Text.Options.pairs()
-      |> Enum.flat_map(&emoji_entry/1)
-      |> Map.new()
+    with :ok <- Text.Cache.require_running() do
+      pairs =
+        entries
+        |> Text.Options.pairs()
+        |> Enum.flat_map(&emoji_entry/1)
 
-    new_reverse =
-      Enum.into(new_forward, %{}, fn {emoji, name} -> {name, emoji} end)
-
-    forward = :persistent_term.get({__MODULE__, :forward}, %{})
-    reverse = :persistent_term.get({__MODULE__, :reverse}, %{})
-
-    :persistent_term.put({__MODULE__, :forward}, Map.merge(forward, new_forward))
-    :persistent_term.put({__MODULE__, :reverse}, Map.merge(reverse, new_reverse))
-    :ok
+      Text.Cache.put_many(
+        Enum.flat_map(pairs, fn {emoji, name} ->
+          [{{{__MODULE__, :forward}, emoji}, name}, {{{__MODULE__, :reverse}, name}, emoji}]
+        end)
+      )
+    end
   end
 
   defp emoji_entry({emoji, name}) do
@@ -640,11 +637,18 @@ defmodule Text.Emoji do
     delimiter != "" and Text.Options.string?(delimiter)
   end
 
-  defp short_names do
-    Map.merge(@short_names, :persistent_term.get({__MODULE__, :forward}, %{}))
+  # Entries added with `add_emoji/1` win over the bundled ones.
+  defp short_name(emoji) do
+    case Text.Cache.fetch({{__MODULE__, :forward}, emoji}) do
+      {:ok, name} -> name
+      :error -> Map.get(@short_names, emoji)
+    end
   end
 
-  defp reverse_lookup do
-    Map.merge(@reverse, :persistent_term.get({__MODULE__, :reverse}, %{}))
+  defp emoji_named(name) do
+    case Text.Cache.fetch({{__MODULE__, :reverse}, name}) do
+      {:ok, emoji} -> emoji
+      :error -> Map.get(@reverse, name)
+    end
   end
 end

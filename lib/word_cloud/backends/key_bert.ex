@@ -25,7 +25,7 @@ defmodule Text.WordCloud.Backends.KeyBERT do
   [`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2),
   multilingual across ~50 languages) from Hugging Face, traces the
   inference graph, and compiles it under EXLA. Subsequent calls hit a
-  cached `Nx.Serving` in `:persistent_term`. Pre-download via
+  `Nx.Serving` cached in `Text.Cache`. Pre-download via
   `mix text.download_models --keybert` if your production environment
   needs everything present at boot.
 
@@ -50,7 +50,7 @@ defmodule Text.WordCloud.Backends.KeyBERT do
     tokenizers).
 
   * `:serving` — name or pid of a pre-started `Nx.Serving` to skip
-    the lazy `:persistent_term` cache. Recommended for production.
+    the lazy `Text.Cache` cache. Recommended for production.
 
   * `:candidate_pool_size` — cap on the number of candidates
     embedded; large documents can produce hundreds of phrases and
@@ -128,15 +128,15 @@ defmodule Text.WordCloud.Backends.KeyBERT do
       case Keyword.get(options, :serving) do
         nil ->
           model = Keyword.get(options, :model, @default_model)
-          cache_key = {__MODULE__, :serving, model}
+          cache_key = {{__MODULE__, :serving}, model}
 
-          case :persistent_term.get(cache_key, nil) do
-            nil ->
-              serving = build_serving(model, options)
-              :persistent_term.put(cache_key, serving)
+          case Text.Cache.fetch(cache_key) do
+            {:ok, serving} ->
               serving
 
-            serving ->
+            :error ->
+              serving = build_serving(model, options)
+              Text.Cache.put(cache_key, serving)
               serving
           end
 
@@ -198,6 +198,7 @@ defmodule Text.WordCloud.Backends.KeyBERT do
 
     * `model` — a model id string. Defaults to the package default.
       Pass `:all` to drop every cached serving for this backend.
+      Anything else drops nothing.
 
     ### Returns
 
@@ -208,18 +209,14 @@ defmodule Text.WordCloud.Backends.KeyBERT do
     def reset(model \\ @default_model)
 
     def reset(:all) do
-      :persistent_term.get()
-      |> Enum.each(fn
-        {{__MODULE__, :serving, _model}, _value} = entry ->
-          :persistent_term.erase(elem(entry, 0))
-
-        _ ->
-          :ok
-      end)
+      Text.Cache.delete_tagged({__MODULE__, :serving})
     end
 
     def reset(model) when is_binary(model) do
-      _ = :persistent_term.erase({__MODULE__, :serving, model})
+      Text.Cache.delete({{__MODULE__, :serving}, model})
+    end
+
+    def reset(_model) do
       :ok
     end
   else

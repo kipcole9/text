@@ -4,8 +4,6 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## Open
 
-* [ ] **Stop writing `:persistent_term` at runtime** — nine modules write it while serving calls (rule 14): the lazy `load_language` caches in `Text.WordFreq`, `Text.Lemma` and `Text.Hyphenation`, `Text.Emoji.add_emoji/1`, `Text.Truecase.add_terms/1`, and the Bumblebee serving caches in `Text.POS`, `Text.NER`, `Text.Sentiment.Backends.Bumblebee` and the KeyBERT backend. Move them to supervised ETS owners (rule 12) or compile-time data.
-
 * [ ] **House-style sweep of `lib`** — rewrite the 531 keyword-form clauses (`def f(x), do: …`) in full block form and break the 54 one-line multi-step pipelines onto separate lines. A separate commit with no change in behaviour.
 
 * [ ] **`unicode_emoji` package** — extract a standalone hex package, like `unicode_string` and `unicode_set`, with the full CLDR emoji annotations: short names, keywords, presentation and component flags, ZWJ sequences and skin-tone modifiers. `Text.Emoji` then drops its hand-curated lookup and handles ZWJ sequences such as `👨‍👩‍👧‍👦` as one emoji rather than four.
@@ -51,6 +49,8 @@ Each of these would dominate the project; revisit only if there is clear demand.
 * [ ] **Text augmentation** — `nlpaug`-style; low demand.
 
 ## Done
+
+* [x] **Stop writing `:persistent_term` at runtime** — language tables, runtime entries and Bumblebee servings live in the supervised `Text.Cache`, one row per entry, with misses remembered for a minute. 2026-12-16, unreleased (1.1.0).
 
 * [x] **Bad-input audit of the public modules** — every documented public function returns its empty value or `{:error, reason}` for `nil`, invalid UTF-8, wrong types and bad options, in nine batches. 2026-12-15, unreleased (1.1.0).
 

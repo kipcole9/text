@@ -1,5 +1,5 @@
 defmodule Text.Sentiment.Backends.BumblebeeTest do
-  # Async would race on the :persistent_term cache. Sync to keep
+  # Async would race on the serving cache in Text.Cache. Sync to keep
   # backend reset between tests deterministic.
   use ExUnit.Case, async: false
 

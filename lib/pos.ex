@@ -26,8 +26,8 @@ defmodule Text.POS do
 
   The first call to `tag/2` downloads the model (~440 MB for the
   default English model) from Hugging Face, traces the inference
-  graph, and compiles it under EXLA. Subsequent calls hit a cached
-  `Nx.Serving` in `:persistent_term` and run in single-digit
+  graph, and compiles it under EXLA. Subsequent calls hit an
+  `Nx.Serving` cached in `Text.Cache` and run in single-digit
   milliseconds.
 
   For production, prefer starting a named serving at boot:
@@ -88,7 +88,7 @@ defmodule Text.POS do
       works.
 
     * `:serving` — pass a name or pid of a pre-started `Nx.Serving`
-      to skip the lazy `:persistent_term` cache. Useful in
+      to skip the lazy `Text.Cache` cache. Useful in
       production, especially for sharing a single serving across an
       application.
 
@@ -127,7 +127,8 @@ defmodule Text.POS do
 
     * `model` is the Hugging Face model id whose cached serving should
       be dropped, or `:all` to drop every cached serving. Defaults to
-      the default model `"#{@default_model}"`.
+      the default model `"#{@default_model}"`. Anything else drops
+      nothing.
 
     ### Returns
 
@@ -151,18 +152,14 @@ defmodule Text.POS do
     def reset(model \\ @default_model)
 
     def reset(:all) do
-      :persistent_term.get()
-      |> Enum.each(fn
-        {{__MODULE__, :serving, _model}, _value} = entry ->
-          :persistent_term.erase(elem(entry, 0))
-
-        _ ->
-          :ok
-      end)
+      Text.Cache.delete_tagged({__MODULE__, :serving})
     end
 
     def reset(model) when is_binary(model) do
-      _ = :persistent_term.erase({__MODULE__, :serving, model})
+      Text.Cache.delete({{__MODULE__, :serving}, model})
+    end
+
+    def reset(_model) do
       :ok
     end
 
@@ -172,15 +169,15 @@ defmodule Text.POS do
       case Keyword.get(options, :serving) do
         nil ->
           model = Keyword.get(options, :model, @default_model)
-          cache_key = {__MODULE__, :serving, model}
+          cache_key = {{__MODULE__, :serving}, model}
 
-          case :persistent_term.get(cache_key, nil) do
-            nil ->
-              serving = build_serving(model, options)
-              :persistent_term.put(cache_key, serving)
+          case Text.Cache.fetch(cache_key) do
+            {:ok, serving} ->
               serving
 
-            serving ->
+            :error ->
+              serving = build_serving(model, options)
+              Text.Cache.put(cache_key, serving)
               serving
           end
 

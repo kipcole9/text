@@ -6,11 +6,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+* `Text.Cache` — a supervised ETS cache, started by the new `:text` application, for the language tables, runtime emoji and truecasing entries and Bumblebee servings. A host can own it instead with `runtime: false`.
+
 * `Text.Extract.Script.safe_host?/2` — whether every label of a host passes the UTS #39 checks of `Unicode.IDNA.Security`, as browsers decide whether to show it in Unicode.
 
 * `:strict_idn` accepts a keyword list of the `:restriction_level` and `:allowed_confusable_scripts` options of `safe_host?/2`, so `strict_idn: [allowed_confusable_scripts: [:cyrillic]]` keeps `рус.рф`. `true` is the same as `[]`.
 
 ### Changed
+
+* Nothing writes `:persistent_term` at runtime any more, which forced a node-wide garbage collection on every new language, serving or added entry. Tables are kept in `Text.Cache` one row per entry, and a language with no data is remembered as missing for a minute.
+
+* `Text.Emoji.add_emoji/1`, `Text.Truecase.add_terms/1` and the `load_language/2` forms that register a named table return `{:error, %RuntimeError{}}` when `Text.Cache` is not running.
 
 * `:strict_idn` now checks each host label with `safe_host?/2` instead of the whole host with `single_script?/1`, so `ελλάδα.gr` is accepted and a spoof written as `xn--80ak6aa92e.com` is refused. Requires `unicode_idna ~> 0.3`.
 

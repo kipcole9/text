@@ -56,9 +56,7 @@ defmodule Text.Stopwords do
   # opaque type tag through the ETF round-trip dialyzer applies to
   # persisted attributes, which then trips opacity warnings on
   # `MapSet.union/2` and `MapSet.member?/2`. Building the MapSet in
-  # `for/1` (cached in `:persistent_term` after first call) keeps the
-  # public surface MapSet-typed without paying that cost more than once
-  # per language.
+  # `for/1` on each call keeps the public surface MapSet-typed.
   load = fn path ->
     path
     |> File.read!()
@@ -120,8 +118,8 @@ defmodule Text.Stopwords do
 
     # `MapSet.new/1` from a ~1k-entry list runs in microseconds, and
     # rebuilding each call keeps dialyzer's opacity chain intact (a
-    # `:persistent_term`-cached set would lose its opaque tag through
-    # the `term()`-returning fetch).
+    # cached set would lose its opaque tag through the
+    # `term()`-returning fetch).
     @stopword_lists
     |> Map.get(lang, [])
     |> MapSet.new()

@@ -85,11 +85,11 @@ defmodule Text.Spell do
   def correct(word, options \\ []) do
     if Text.Options.string?(word) do
       options = Text.Options.keyword(options)
-      counts = WordFreq.counts(options)
+      count = WordFreq.counter(options)
 
-      case find_candidates(String.downcase(word), max_edit(options), counts) do
+      case find_candidates(String.downcase(word), max_edit(options), count) do
         [] -> word
-        found -> Enum.max_by(found, &Map.get(counts, &1, 0))
+        found -> Enum.max_by(found, count)
       end
     else
       ""
@@ -134,13 +134,13 @@ defmodule Text.Spell do
   def candidates(word, options \\ []) do
     if Text.Options.string?(word) do
       options = Text.Options.keyword(options)
-      counts = WordFreq.counts(options)
+      count = WordFreq.counter(options)
       limit = Text.Options.get(options, :limit, :infinity, &limit?/1)
 
       word
       |> String.downcase()
-      |> find_candidates(max_edit(options), counts)
-      |> Enum.sort_by(&Map.get(counts, &1, 0), :desc)
+      |> find_candidates(max_edit(options), count)
+      |> Enum.sort_by(count, :desc)
       |> maybe_take(limit)
     else
       []
@@ -238,9 +238,9 @@ defmodule Text.Spell do
     (deletes ++ transposes ++ replaces ++ inserts) |> Enum.uniq()
   end
 
-  defp find_candidates(word, max_edit, counts) do
+  defp find_candidates(word, max_edit, count) do
     cond do
-      known_in?(word, counts) ->
+      known_in?(word, count) ->
         [word]
 
       String.length(word) > @max_word_length ->
@@ -249,22 +249,22 @@ defmodule Text.Spell do
       true ->
         word
         |> edits1()
-        |> known_set(counts)
-        |> more_edits(word, max_edit, counts)
+        |> known_set(count)
+        |> more_edits(word, max_edit, count)
     end
   end
 
   # Each distance-1 edit's own edits are filtered as they are made, so
   # the full distance-2 list (over a million strings for a 20-letter
   # word) is never built.
-  defp more_edits([], word, 2, counts) do
+  defp more_edits([], word, 2, count) do
     word
     |> edits1()
-    |> Enum.flat_map(&known_set(word_edits(&1), counts))
+    |> Enum.flat_map(&known_set(word_edits(&1), count))
     |> Enum.uniq()
   end
 
-  defp more_edits(found, _word, _max_edit, _counts) do
+  defp more_edits(found, _word, _max_edit, _count) do
     found
   end
 
@@ -276,13 +276,13 @@ defmodule Text.Spell do
     limit == :infinity or (is_integer(limit) and limit >= 0)
   end
 
-  defp known_in?(word, counts) do
-    Map.get(counts, word, 0) > 0
+  defp known_in?(word, count) do
+    count.(word) > 0
   end
 
-  defp known_set(words, counts) do
+  defp known_set(words, count) do
     words
-    |> Enum.filter(&known_in?(&1, counts))
+    |> Enum.filter(&known_in?(&1, count))
     |> Enum.uniq()
   end
 

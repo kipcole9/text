@@ -2,7 +2,7 @@
 
 `Text.POS` and `Text.NER` are sibling modules backed by [Bumblebee](https://hex.pm/packages/bumblebee). One assigns a coarse-grained part of speech (`:noun`, `:verb`, `:adj`, …) to every token in a sentence; the other extracts named-entity spans (`:per`, `:org`, `:loc`, `:misc`) from running text. Both run pre-trained transformers locally — no API calls, no model server.
 
-The two modules share a setup story (one optional dep, one model download per stack), the same caching pattern (`:persistent_term` per loaded model), and the same production wiring (start an `Nx.Serving` at boot, pass it via `:serving`). This guide covers both together because the operational concerns overlap almost entirely.
+The two modules share a setup story (one optional dep, one model download per stack), the same caching pattern (one serving per loaded model in `Text.Cache`), and the same production wiring (start an `Nx.Serving` at boot, pass it via `:serving`). This guide covers both together because the operational concerns overlap almost entirely.
 
 > **First call is slow.** Cold start downloads the model (~440 MB for POS, ~700 MB for NER), traces the inference graph, and compiles it under EXLA. Subsequent calls run in single-digit milliseconds. Pre-download with `mix text.download_models --pos --ner` to push that one-off cost into deployment.
 
@@ -152,7 +152,7 @@ The first call to `tag/2` or `extract/2` does several expensive things in sequen
 2. **Trace the inference graph.** Bumblebee walks the model architecture and produces an `Nx.Defn` graph.
 3. **Compile under EXLA.** XLA generates an optimised kernel for the target hardware.
 
-This is a 10–30 second cost depending on disk speed and EXLA initialisation. Once done, the compiled `Nx.Serving` is cached in `:persistent_term` keyed by the model id; subsequent calls in the same VM hit the cache and run in single-digit milliseconds.
+This is a 10–30 second cost depending on disk speed and EXLA initialisation. Once done, the compiled `Nx.Serving` is cached in `Text.Cache` keyed by the model id; subsequent calls in the same VM hit the cache and run in single-digit milliseconds.
 
 To reset the cache (in tests, or when switching defn options):
 
@@ -165,7 +165,7 @@ Text.NER.reset(:all)
 
 ## Production wiring
 
-For high-QPS workloads the lazy `:persistent_term` cache is fine but not optimal — a named `Nx.Serving` started at boot gives more control over batching and lifecycle:
+For high-QPS workloads the lazy `Text.Cache` cache is fine but not optimal — a named `Nx.Serving` started at boot gives more control over batching and lifecycle:
 
 ```elixir
 defmodule MyApp.Application do

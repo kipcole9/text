@@ -34,7 +34,7 @@ defmodule Text.NER do
 
   First call downloads the model (~700 MB for the multilingual
   default) and traces the inference graph. Subsequent calls hit a
-  `:persistent_term`-cached serving. For production, start a named
+  serving cached in `Text.Cache`. For production, start a named
   serving at boot:
 
       serving = Bumblebee.Text.token_classification(model_info, tokenizer,
@@ -159,7 +159,8 @@ defmodule Text.NER do
 
     * `model` is the Hugging Face model id whose cached serving should
       be dropped, or `:all` to drop every cached serving. Defaults to
-      the default model `"#{@default_model}"`.
+      the default model `"#{@default_model}"`. Anything else drops
+      nothing.
 
     ### Returns
 
@@ -183,18 +184,14 @@ defmodule Text.NER do
     def reset(model \\ @default_model)
 
     def reset(:all) do
-      :persistent_term.get()
-      |> Enum.each(fn
-        {{__MODULE__, :serving, _model}, _value} = entry ->
-          :persistent_term.erase(elem(entry, 0))
-
-        _ ->
-          :ok
-      end)
+      Text.Cache.delete_tagged({__MODULE__, :serving})
     end
 
     def reset(model) when is_binary(model) do
-      _ = :persistent_term.erase({__MODULE__, :serving, model})
+      Text.Cache.delete({{__MODULE__, :serving}, model})
+    end
+
+    def reset(_model) do
       :ok
     end
 
@@ -204,15 +201,15 @@ defmodule Text.NER do
       case Keyword.get(options, :serving) do
         nil ->
           model = Keyword.get(options, :model, @default_model)
-          cache_key = {__MODULE__, :serving, model}
+          cache_key = {{__MODULE__, :serving}, model}
 
-          case :persistent_term.get(cache_key, nil) do
-            nil ->
-              serving = build_serving(model, options)
-              :persistent_term.put(cache_key, serving)
+          case Text.Cache.fetch(cache_key) do
+            {:ok, serving} ->
               serving
 
-            serving ->
+            :error ->
+              serving = build_serving(model, options)
+              Text.Cache.put(cache_key, serving)
               serving
           end
 

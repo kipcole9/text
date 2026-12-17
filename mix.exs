@@ -32,6 +32,7 @@ defmodule Text.MixProject do
 
   def application do
     [
+      mod: {Text.Application, []},
       extra_applications: [:logger]
     ]
   end

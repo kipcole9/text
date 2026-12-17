@@ -274,11 +274,10 @@ defmodule Text.Truecase do
 
   defp truecase_valid(text, options) do
     capitalize? = Text.Options.boolean(options, :capitalize_sentences, true)
-    lexicon = lexicon()
 
     base =
       Regex.replace(~r/\b\p{L}[\p{L}']*\b/u, text, fn match ->
-        Map.get(lexicon, String.downcase(match), match)
+        casing(String.downcase(match), match)
       end)
 
     if capitalize? do
@@ -303,7 +302,10 @@ defmodule Text.Truecase do
 
   * `:ok`. Entries whose key or value is not a valid UTF-8 string or
     an atom are ignored, as is a `terms` that is neither a map nor a
-    list.
+    list, or
+
+  * `{:error, exception}` when `Text.Cache` is not running, since there
+    is then nowhere to keep the terms.
 
   ### Examples
 
@@ -315,17 +317,15 @@ defmodule Text.Truecase do
       ```
 
   """
-  @spec add_terms(map() | keyword()) :: :ok
+  @spec add_terms(map() | keyword()) :: :ok | {:error, Exception.t()}
   def add_terms(terms) do
-    new_entries =
+    with :ok <- Text.Cache.require_running() do
       terms
       |> Text.Options.pairs()
       |> Enum.flat_map(&term_entry/1)
-      |> Map.new()
-
-    current = :persistent_term.get({__MODULE__, :extra}, %{})
-    :persistent_term.put({__MODULE__, :extra}, Map.merge(current, new_entries))
-    :ok
+      |> Enum.map(fn {key, value} -> {{{__MODULE__, :extra}, key}, value} end)
+      |> Text.Cache.put_many()
+    end
   end
 
   defp term_entry({key, value}) do
@@ -339,8 +339,12 @@ defmodule Text.Truecase do
     end
   end
 
-  defp lexicon do
-    Map.merge(@lexicon, :persistent_term.get({__MODULE__, :extra}, %{}))
+  # Terms added with `add_terms/1` win over the bundled lexicon.
+  defp casing(lower, default) do
+    case Text.Cache.fetch({{__MODULE__, :extra}, lower}) do
+      {:ok, canonical} -> canonical
+      :error -> Map.get(@lexicon, lower, default)
+    end
   end
 
   defp capitalize_sentences(text) do

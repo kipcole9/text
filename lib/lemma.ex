@@ -67,6 +67,7 @@ defmodule Text.Lemma do
 
   """
 
+  alias Text.Cache
   alias Text.Data
 
   @data_path "priv/lemma/lemmatization-en.txt"
@@ -106,7 +107,7 @@ defmodule Text.Lemma do
   @spec lemmatize(String.t(), keyword()) :: String.t()
   def lemmatize(word, options \\ []) do
     if Text.Options.string?(word) do
-      Map.get(forms(options), String.downcase(word), word)
+      lookup(table(options), String.downcase(word), word)
     else
       ""
     end
@@ -138,10 +139,10 @@ defmodule Text.Lemma do
   @spec lemmatize_text(String.t(), keyword()) :: String.t()
   def lemmatize_text(text, options \\ []) do
     if Text.Options.string?(text) do
-      forms = forms(options)
+      table = table(options)
 
       Regex.replace(~r/[\p{L}'-]+/u, text, fn match ->
-        Map.get(forms, String.downcase(match), match)
+        lookup(table, String.downcase(match), match)
       end)
     else
       ""
@@ -178,7 +179,8 @@ defmodule Text.Lemma do
   """
   @spec known?(String.t(), keyword()) :: boolean()
   def known?(word, options \\ []) do
-    Text.Options.string?(word) and Map.has_key?(forms(options), String.downcase(word))
+    Text.Options.string?(word) and
+      not is_nil(lookup(table(options), String.downcase(word), nil))
   end
 
   @doc """
@@ -211,7 +213,9 @@ defmodule Text.Lemma do
 
   * `{:error, exception}` when no dictionary is found for `language`,
     or `tsv_path` cannot be read. Lines that are not `lemma<TAB>form`
-    of valid UTF-8 strings are skipped.
+    of valid UTF-8 strings are skipped. With a `tsv_path`, also when
+    `Text.Cache` is not running, since there is then nowhere to keep
+    the dictionary under its name.
 
   ### Examples
 
@@ -227,59 +231,49 @@ defmodule Text.Lemma do
   @spec load_language(atom() | String.t() | struct()) :: :ok | {:error, Exception.t()}
   def load_language(language) do
     with {:ok, data} <- fetch_and_parse_key(lang_key(language)) do
-      cache_put(language, data)
-      cache_put(lang_key(language), data)
+      _table = Cache.store(__MODULE__, lang_key(language), data)
       :ok
     end
   end
 
   @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok | {:error, Exception.t()}
   def load_language(language, tsv_path) do
-    with {:ok, data} <- read_table(tsv_path) do
-      cache_put(language, data)
+    with {:ok, data} <- read_table(tsv_path),
+         :ok <- Cache.require_running() do
+      _table = Cache.store(__MODULE__, {:named, language}, data)
       :ok
     end
   end
 
-  # The form-to-lemma map for the `:language` in `options`, or an empty
-  # map when the language has no dictionary.
-  defp forms(options) do
-    language =
-      options
-      |> Text.Options.keyword()
-      |> Text.Options.language()
-
-    case data_for(language) do
-      {:ok, %{forms: forms}} -> forms
-      :error -> %{}
-    end
+  # The dictionary for the `:language` in `options`, or `:error` when
+  # the language has none.
+  defp table(options) do
+    options
+    |> Text.Options.keyword()
+    |> Text.Options.language()
+    |> data_for()
   end
 
+  defp lookup({:ok, table}, form, default) do
+    Cache.get(table, :forms, form, default)
+  end
+
+  defp lookup(:error, _form, default) do
+    default
+  end
+
+  # A dictionary registered under the language as given
+  # (`load_language/2`) wins; otherwise the one for its language code,
+  # loaded on first use.
   defp data_for(input) do
-    case lookup_cached(input) do
-      {:ok, data} -> {:ok, data}
+    case Cache.cached(__MODULE__, {:named, input}) do
+      {:ok, table} -> {:ok, table}
       :error -> data_for_key(lang_key(input))
     end
   end
 
   defp data_for_key(key) do
-    case lookup_cached(key) do
-      {:ok, data} -> {:ok, data}
-      :error -> load_and_cache(key)
-    end
-  end
-
-  # A language with no dictionary is not cached, so it is looked up
-  # again on the next call; nothing is written for it.
-  defp load_and_cache(key) do
-    case load_for_key(key) do
-      {:ok, data} ->
-        cache_put(key, data)
-        {:ok, data}
-
-      {:error, _exception} ->
-        :error
-    end
+    Cache.table(__MODULE__, key, fn -> load_for_key(key) end)
   end
 
   defp load_for_key("en") do
@@ -316,17 +310,6 @@ defmodule Text.Lemma do
     {:error, ArgumentError.exception("expected a file path, got: #{inspect(path)}")}
   end
 
-  defp lookup_cached(key) do
-    case :persistent_term.get({__MODULE__, key}, nil) do
-      nil -> :error
-      data -> {:ok, data}
-    end
-  end
-
-  defp cache_put(key, data) do
-    :persistent_term.put({__MODULE__, key}, data)
-  end
-
   defp lang_key(input) do
     input
     |> Text.Language.normalize()
@@ -340,7 +323,7 @@ defmodule Text.Lemma do
       |> String.split(~r/\r?\n/, trim: true)
       |> Enum.reduce(%{}, &put_entry/2)
 
-    %{forms: forms}
+    %{maps: %{forms: forms}, meta: %{}}
   end
 
   defp put_entry(line, forms) do

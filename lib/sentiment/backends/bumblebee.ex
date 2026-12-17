@@ -28,7 +28,7 @@ defmodule Text.Sentiment.Backends.Bumblebee do
   Bumblebee, and compiles it under EXLA (or `Nx.Defn.Evaluator` if
   EXLA is not loaded). Expect a 10–30 second cold start. Subsequent
   calls in the same VM run in single-digit milliseconds — the compiled
-  serving is cached in `:persistent_term`.
+  serving is cached in `Text.Cache`.
 
   For production deployments where cold start is unacceptable, start
   a named serving process at boot via
@@ -122,15 +122,15 @@ defmodule Text.Sentiment.Backends.Bumblebee do
       case Keyword.get(options, :serving) do
         nil ->
           model = model_id(options)
-          cache_key = {__MODULE__, :serving, model}
+          cache_key = {{__MODULE__, :serving}, model}
 
-          case :persistent_term.get(cache_key, nil) do
-            nil ->
-              serving = build_serving(model, options)
-              :persistent_term.put(cache_key, serving)
+          case Text.Cache.fetch(cache_key) do
+            {:ok, serving} ->
               serving
 
-            serving ->
+            :error ->
+              serving = build_serving(model, options)
+              Text.Cache.put(cache_key, serving)
               serving
           end
 
@@ -231,7 +231,7 @@ defmodule Text.Sentiment.Backends.Bumblebee do
 
     * `model` — a model id string. Defaults to the package default
       (`#{@default_model}`). Pass `:all` to drop every cached
-      serving.
+      serving. Anything else drops nothing.
 
     ### Returns
 
@@ -242,18 +242,14 @@ defmodule Text.Sentiment.Backends.Bumblebee do
     def reset(model \\ @default_model)
 
     def reset(:all) do
-      :persistent_term.get()
-      |> Enum.each(fn
-        {{__MODULE__, :serving, _model}, _value} = entry ->
-          :persistent_term.erase(elem(entry, 0))
-
-        _ ->
-          :ok
-      end)
+      Text.Cache.delete_tagged({__MODULE__, :serving})
     end
 
     def reset(model) when is_binary(model) do
-      _ = :persistent_term.erase({__MODULE__, :serving, model})
+      Text.Cache.delete({{__MODULE__, :serving}, model})
+    end
+
+    def reset(_model) do
       :ok
     end
   else
