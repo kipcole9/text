@@ -10,6 +10,10 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 * [ ] **Lemma data as separate hex packages** — per-language `:text_lemma_<lang>` companion packages, so apps depend only on the languages they need. This is the long-term answer to the package size limit that keeps non-English dictionaries out of `text`.
 
+## In progress
+
+* [ ] **1.1.0 release review** — in progress: `color` 1.x allowed. Left: bad-input hardening of the Bumblebee modules, third-party data licences in `LICENSE.md`, `groups_for_modules`, the README house structure, and running the guide examples.
+
 ## Blocked
 
 * [ ] **Remove the clang CI workaround** — `CXX: clang++` and `CFLAGS: -Wno-invalid-specialization` in `ci.yml` let `exla` 1.1.0 build on Linux, where no GCC accepts its XLA headers. Blocked on an `exla` release that allows `xla` 0.12 (merged on Nx `main` in 3be9b10); then update the lock and drop both lines from `ci.yml`.

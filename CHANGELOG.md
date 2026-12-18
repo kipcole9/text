@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `:strict_idn` now checks each host label with `safe_host?/2` instead of the whole host with `single_script?/1`, so `ελλάδα.gr` is accepted and a spoof written as `xn--80ak6aa92e.com` is refused. Requires `unicode_idna ~> 0.3`.
 
+* The optional `color` dependency may be 0.12, 0.13 or 1.x (`"~> 0.12 or ~> 1.0"`); the lock moves to 1.3.0.
+
 * Jason is no longer a dependency: `mix text.gen_afinn_lexicons` decodes with Erlang's `:json`. Bumblebee and Credo still bring it in transitively.
 
 * The lock moves to `decimal` 3.2.1, `phoenix_html` 4.4.0 and `yaml_elixir` 2.13.1, clearing three `mix hex.audit` advisories, and to the latest of every other dependency. Text calls none of the affected functions.

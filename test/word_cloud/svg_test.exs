@@ -149,7 +149,7 @@ defmodule Text.WordCloud.SVGTest do
           |> Enum.max_by(fn {label, _c} -> label end)
           |> elem(1)
 
-        darkest_hex = Color.to_hex(darkest)
+        darkest_hex = Color.SRGB.to_hex(darkest)
         assert svg =~ ~s|fill="#{darkest_hex}"|
       end
 
@@ -166,7 +166,7 @@ defmodule Text.WordCloud.SVGTest do
           |> Enum.min_by(fn {label, _c} -> label end)
           |> elem(1)
 
-        lightest_hex = Color.to_hex(lightest)
+        lightest_hex = Color.SRGB.to_hex(lightest)
 
         # Top-weighted term (first in placement order) gets the lightest stop.
         [first_fill] = Regex.run(~r|fill="(#[0-9a-f]+)"|, svg, capture: :all_but_first)
@@ -174,7 +174,7 @@ defmodule Text.WordCloud.SVGTest do
       end
     end
 
-    test "non-hex colour input is normalised via Color.to_hex/1" do
+    test "non-hex colour input is normalised via Color.SRGB.to_hex/1" do
       placements = placements_for("alpha beta gamma alpha beta.")
 
       svg = SVG.render(placements, fill: "rebeccapurple")

@@ -163,7 +163,7 @@ defmodule Text.MixProject do
         {:exla, "~> 0.10 or ~> 1.0", optional: true, skip: "TEXT_SKIP_EXLA"},
         {:bumblebee, "~> 0.6 or ~> 1.0", optional: true, skip: "TEXT_SKIP_BUMBLEBEE"},
         {:localize, "~> 1.2", optional: true, skip: "TEXT_SKIP_LOCALIZE"},
-        {:color, "~> 0.12", optional: true, skip: "TEXT_SKIP_COLOR"},
+        {:color, "~> 0.12 or ~> 1.0", optional: true, skip: "TEXT_SKIP_COLOR"},
         {:text_stemmer, "~> 0.1", optional: true, skip: "TEXT_SKIP_TEXT_STEMMER"}
       ]
       |> Enum.reject(&dep_skipped?/1)

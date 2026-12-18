@@ -280,16 +280,20 @@ defmodule Text.WordCloud.SVG do
   end
 
   defp color_to_hex(color, true) do
-    with {:ok, source} <- Color.new(color),
-         {:ok, srgb} <- Color.convert(source, Color.SRGB) do
-      Color.SRGB.to_hex(srgb)
-    else
-      _error -> nil
+    case to_srgb(color) do
+      {:ok, srgb} -> Color.SRGB.to_hex(srgb)
+      {:error, _reason} -> nil
     end
   end
 
   defp color_to_hex(_color, false) do
     nil
+  end
+
+  defp to_srgb(color) do
+    with {:ok, source} <- Color.new(color) do
+      Color.convert(source, Color.SRGB)
+    end
   end
 
   # ---- per-term colour assignment -------------------------------------
