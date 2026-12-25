@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `Text.Hyphenation` breaks words correctly in Hindi, Tamil, Thai and other scripts with combining marks. Points now count graphemes, and a break never separates a letter from its marks.
 
+* `Text.Hyphenation` reads the patterns of Norwegian Bokmål and Nynorsk, which are in a file that theirs include, and all those of Esperanto, which are written as TeX macros.
+
+* `Text.Hyphenation` uses the minima for typesetting where a pattern file has others too, which changes Afrikaans, Albanian, Czech, Sanskrit, Serbo-Croatian and Swedish. No bundled language is affected.
+
 ## [1.1.0] — 2026-12-26
 
 ### Added

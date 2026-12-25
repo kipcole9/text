@@ -90,7 +90,7 @@ defmodule Text.Hyphenation do
   start and end of a word — `\\lefthyphenmin` and `\\righthyphenmin`.
   The American English file recommends `left: 2`, `right: 3`. The
   recommended values are read from the upstream `.tex` file's
-  header when available, and applied as defaults in `hyphenate/2`,
+  header (those for typesetting) when available, and applied as defaults in `hyphenate/2`,
   `points/2`, and `count/2`. They can be overridden per-call via
   the `:left_min` and `:right_min` options.
 
@@ -127,45 +127,18 @@ defmodule Text.Hyphenation do
   # Tag → {default_left, default_right} for the bundled language packs.
   # Each entry's `priv/hyphenation/hyph-<tag>.tex` is read at compile time
   # and embedded into a single tag-keyed lookup; first call resolves to
-  # data with zero I/O. The minima follow each pattern file's own header
-  # comments where present, with conservative TeX defaults of `{2, 2}`
-  # otherwise.
+  # data with zero I/O. The minima follow each pattern file's own header.
   @bundled_tags ~w(en-us de-1996 fr es it nl pt)
 
   for tag <- @bundled_tags do
     @external_resource "priv/hyphenation/hyph-#{tag}.tex"
   end
 
-  parse_hyphenmins_fn = fn content ->
-    left =
-      case Regex.run(~r/^%\s*left:\s*(\d+)/m, content) do
-        [_, n] -> String.to_integer(n)
-        _ -> 2
-      end
-
-    right =
-      case Regex.run(~r/^%\s*right:\s*(\d+)/m, content) do
-        [_, n] -> String.to_integer(n)
-        _ -> 2
-      end
-
-    {left, right}
-  end
-
   @bundled (for tag <- @bundled_tags, into: %{} do
               path = "priv/hyphenation/hyph-#{tag}.tex"
               content = File.read!(path)
               {patterns, exceptions} = Parser.parse_tex(content)
-              {left_min, right_min} = parse_hyphenmins_fn.(content)
-              # The American English minima of {2, 3} are baked into the
-              # spec rather than the file header; keep them stable.
-              {left_min, right_min} =
-                if tag == "en-us" do
-                  {2, 3}
-                else
-                  {left_min, right_min}
-                end
-
+              {left_min, right_min} = Parser.parse_minima(content)
               {tag, {patterns, exceptions, left_min, right_min}}
             end)
 
@@ -455,6 +428,10 @@ defmodule Text.Hyphenation do
   With an explicit `tex_path`, that file is read directly and
   registered under `language`.
 
+  A pattern file may include another, as those for Norwegian Bokmål and
+  Nynorsk include `hyph-no.tex`. It is found the same way: through
+  `Text.Data`, or beside `tex_path`.
+
   ### Arguments
 
   * `language` is an atom identifying the language (e.g. `:de`,
@@ -478,8 +455,8 @@ defmodule Text.Hyphenation do
   * `:ok` on success, or
 
   * `{:error, exception}` when `language` is not an atom, no pattern
-    file is found for it, or the file cannot be read or is not valid
-    UTF-8. With a `tex_path` or options, also when `Text.Cache` is not
+    file is found for it, or the file, or one it includes, cannot be read
+    or is not valid UTF-8. With a `tex_path` or options, also when `Text.Cache` is not
     running, since there is then nowhere to keep the patterns.
 
   ### Examples
@@ -593,7 +570,8 @@ defmodule Text.Hyphenation do
 
   defp load_language_from_path(language, tex_path, options) when is_atom(language) do
     with {:ok, content} <- read_file(tex_path),
-         {:ok, data} <- parse_data(content, options),
+         {:ok, included} <- read_included(content, &read_beside(tex_path, &1)),
+         {:ok, data} <- parse_data(content, included, options),
          :ok <- Cache.require_running() do
       _table = Cache.store(__MODULE__, {:named, language}, data)
       :ok
@@ -650,13 +628,36 @@ defmodule Text.Hyphenation do
   end
 
   defp fetch_and_parse(hyph_tag, options) do
-    filename = "hyph-#{hyph_tag}.tex"
-    url = @hyph_url_base <> filename
-
-    with {:ok, path} <- Data.fetch(:hyphenation, filename, url: url),
-         {:ok, content} <- read_file(path) do
-      parse_data(content, options)
+    with {:ok, content} <- fetch_file("hyph-#{hyph_tag}.tex"),
+         {:ok, included} <- read_included(content, &fetch_file/1) do
+      parse_data(content, included, options)
     end
+  end
+
+  defp fetch_file(filename) do
+    with {:ok, path} <- Data.fetch(:hyphenation, filename, url: @hyph_url_base <> filename) do
+      read_file(path)
+    end
+  end
+
+  defp read_beside(path, filename) do
+    path
+    |> Path.dirname()
+    |> Path.join(filename)
+    |> read_file()
+  end
+
+  # The contents of the files that a pattern file includes. No upstream
+  # file includes one that includes another.
+  defp read_included(content, read) do
+    content
+    |> Parser.includes()
+    |> Enum.reduce_while({:ok, []}, fn filename, {:ok, contents} ->
+      case read.(filename) do
+        {:ok, included} -> {:cont, {:ok, [included | contents]}}
+        {:error, exception} -> {:halt, {:error, exception}}
+      end
+    end)
   end
 
   defp read_file(path) when is_binary(path) do
@@ -673,11 +674,14 @@ defmodule Text.Hyphenation do
     {:error, ArgumentError.exception("expected a file path, got: #{inspect(path)}")}
   end
 
-  defp parse_data(content, options) do
-    if String.valid?(content) do
+  # The minima are those of the file itself, not of one it includes.
+  defp parse_data(content, included, options) do
+    source = Enum.join(included ++ [content], "\n")
+
+    if String.valid?(source) do
       options = Text.Options.keyword(options)
-      {patterns, exceptions} = Parser.parse_tex(content)
-      {header_left, header_right} = parse_hyphenmins(content)
+      {patterns, exceptions} = Parser.parse_tex(source)
+      {header_left, header_right} = Parser.parse_minima(content)
       left_min = Text.Options.get(options, :left_min, header_left, &minimum?/1)
       right_min = Text.Options.get(options, :right_min, header_right, &minimum?/1)
 
@@ -689,22 +693,6 @@ defmodule Text.Hyphenation do
     else
       {:error, ArgumentError.exception("the hyphenation pattern file is not valid UTF-8")}
     end
-  end
-
-  defp parse_hyphenmins(content) do
-    left =
-      case Regex.run(~r/^%\s*left:\s*(\d+)/m, content) do
-        [_, n] -> String.to_integer(n)
-        _ -> 2
-      end
-
-    right =
-      case Regex.run(~r/^%\s*right:\s*(\d+)/m, content) do
-        [_, n] -> String.to_integer(n)
-        _ -> 2
-      end
-
-    {left, right}
   end
 
   defp resolve_hyph_tag(input) do

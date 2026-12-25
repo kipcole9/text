@@ -91,6 +91,37 @@ defmodule Text.HyphenationTest do
       assert {:error, %ArgumentError{}} = Hyphenation.load_language(:xx_invalid_test, path)
     end
 
+    @tag :tmp_dir
+    test "a file included by a pattern file is read from beside it", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "hyph-xx.tex")
+
+      File.write!(path, """
+      % hyphenmins:
+      %     typesetting:
+      %         left: 1
+      %         right: 1
+      \\input hyph-shared.tex
+      \\hyphenation{ab-ba}
+      """)
+
+      # Without the included file there are no patterns, which is an error
+      # rather than a language that never hyphenates.
+      assert {:error, %File.Error{reason: :enoent}} =
+               Hyphenation.load_language(:xx_include_test, path)
+
+      File.write!(Path.join(tmp_dir, "hyph-shared.tex"), """
+      % hyphenmins:
+      %     typesetting:
+      %         left: 3
+      %         right: 3
+      \\patterns{a1b}
+      """)
+
+      assert Hyphenation.load_language(:xx_include_test, path) == :ok
+      assert Hyphenation.points("cabab", language: :xx_include_test) == [2, 4]
+      assert Hyphenation.points("abba", language: :xx_include_test) == [2]
+    end
+
     test "loaded language is registered and queryable" do
       tex = Path.join(:code.priv_dir(:text), "hyphenation/hyph-en-us.tex")
       assert :ok == Hyphenation.load_language(:test_lang, tex, left_min: 2, right_min: 3)
@@ -193,6 +224,21 @@ defmodule Text.HyphenationTest do
       # file is already in :data_dir.
       assert Hyphenation.points("hyphenation", language: :de)
              |> is_list()
+    end
+
+    test "a language pack that includes another finds it in :data_dir", %{tmp: tmp} do
+      Application.delete_env(:text, :auto_download_hyphenation_data)
+      hyph_dir = Path.join(tmp, "hyphenation")
+      File.mkdir_p!(hyph_dir)
+      File.write!(Path.join(hyph_dir, "hyph-nb.tex"), "\\input hyph-no.tex\n")
+
+      assert {:error, %ArgumentError{message: message}} = Hyphenation.load_language(:nb)
+      assert message =~ "hyph-no.tex"
+
+      File.write!(Path.join(hyph_dir, "hyph-no.tex"), "\\patterns{o1r}\n")
+
+      assert Hyphenation.load_language(:nb) == :ok
+      assert Hyphenation.hyphenate("favoritt", language: :nb) == "favo-ritt"
     end
 
     test "load_language/1 returns the config hint with auto-download disabled" do

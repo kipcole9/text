@@ -4,10 +4,6 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## Open
 
-* [ ] **Hyphenation packs that include another file or use macros** — Norwegian Bokmål and Nynorsk (`nb`, `nn`) load with no patterns because their files only `\input` `hyph-no.tex`, and Esperanto (`eo`) loses the patterns written as TeX macros.
-
-* [ ] **Hyphenation minima from the wrong header** — a pack's left and right minima are read from the `generation` section of its header rather than `typesetting`. It affects `af`, `cs`, `sa`, `sh-latn`, `sq` and `sv`, none of them bundled.
-
 * [ ] **`Text.Wrap`** — wrap plain text to a width, choosing breaks for the whole paragraph, with optional hyphenation. Needs a display-width function in `unicode_string`. Design in [plans/wrap.md](plans/wrap.md).
 
 * [ ] **`unicode_emoji` package** — extract a standalone hex package, like `unicode_string` and `unicode_set`, with the full CLDR emoji annotations: short names, keywords, presentation and component flags, ZWJ sequences and skin-tone modifiers. `Text.Emoji` then drops its hand-curated lookup and handles ZWJ sequences such as `👨‍👩‍👧‍👦` as one emoji rather than four.
@@ -59,6 +55,8 @@ Each of these would dominate the project; revisit only if there is clear demand.
 * [ ] **Text augmentation** — `nlpaug`-style; low demand.
 
 ## Done
+
+* [x] **Hyphenation packs with includes, macros and two sets of minima** — Norwegian and Esperanto load all their patterns, and every pack uses the typesetting minima that TeX does. 2026-12-26.
 
 * [x] **`Text.Hyphenation` on combining marks** — the same break points in every normalization form, counted in graphemes, checked against LuaTeX for all 81 pattern files. 2026-12-26.
 
