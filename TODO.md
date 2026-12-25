@@ -10,10 +10,6 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 * [ ] **Lemma data as separate hex packages** — per-language `:text_lemma_<lang>` companion packages, so apps depend only on the languages they need. This is the long-term answer to the package size limit that keeps non-English dictionaries out of `text`.
 
-## In progress
-
-* [ ] **1.1.0 release review** — the review is complete: version, README, guides, function docs, licences and dependencies. Left: the release itself.
-
 ## Blocked
 
 * [ ] **Remove the clang CI workaround** — `CXX: clang++` and `CFLAGS: -Wno-invalid-specialization` in `ci.yml` let `exla` 1.1.0 build on Linux, where no GCC accepts its XLA headers. Blocked on an `exla` release that allows `xla` 0.12 (merged on Nx `main` in 3be9b10); then update the lock and drop both lines from `ci.yml`.
@@ -57,6 +53,8 @@ Each of these would dominate the project; revisit only if there is clear demand.
 * [ ] **Text augmentation** — `nlpaug`-style; low demand.
 
 ## Done
+
+* [x] **1.1.0 release review** — word lists, licences, bad-input handling, README, guides, function docs and dependencies. 2026-12-26, v1.1.0.
 
 * [x] **House-style sweep** — every `def` and `if` in block form, one `|>` per line (doctests included), `is_nil/1` and list shapes instead of `== nil` and `== []`, value attributes at the top of each module, and two-branch `case`s on `nil` or one constant written as `if`. 2026-12-17, unreleased (1.1.0).
 
