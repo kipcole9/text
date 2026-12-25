@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] — Unreleased
+
+### Fixed
+
+* `Text.Hyphenation` gives a word the same break points in every Unicode normalization form. Decomposed words, such as French `représentation` in NFD, were broken in the wrong places.
+
+* `Text.Hyphenation` breaks words correctly in Hindi, Tamil, Thai and other scripts with combining marks. Points now count graphemes, and a break never separates a letter from its marks.
+
 ## [1.1.0] — 2026-12-26
 
 ### Added

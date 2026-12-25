@@ -1,7 +1,13 @@
 defmodule Text.Hyphenation do
-  # The longest word, in codepoints, that is hyphenated; see "Long
-  # words" below. A 128-codepoint word takes a few milliseconds.
+  # The longest word, in codepoints of its composed form, that is
+  # hyphenated; see "Long words" below. A 128-codepoint word takes a few
+  # milliseconds.
   @max_word_length 128
+
+  # No codepoint takes more than 12 bytes when decomposed, so a word with
+  # more than this for each of its codepoints is too long whatever its
+  # form, and is not worth normalizing.
+  @max_decomposed_bytes 12
 
   @moduledoc """
   Hyphenation via Liang's algorithm with TeX hyphenation patterns.
@@ -87,6 +93,20 @@ defmodule Text.Hyphenation do
   header when available, and applied as defaults in `hyphenate/2`,
   `points/2`, and `count/2`. They can be overridden per-call via
   the `:left_min` and `:right_min` options.
+
+  ### Characters and normalization
+
+  Break points and the left and right minima count characters as a
+  reader sees them (graphemes), so an accented letter is one character
+  whether it is stored composed or as a letter and a combining mark,
+  and a break never separates a letter from its marks. A word has the
+  same break points in every Unicode normalization form, and
+  `hyphenate/2` keeps the form it is given.
+
+  Graphemes are those of `Unicode.String.split/2`, which follow the
+  Unicode rules on every OTP release. `String.graphemes/1` differs for
+  some Indic scripts: it joins the two consonants of a Tamil pair, which
+  a line break may separate.
 
   ### Long words and invalid input
 
@@ -187,10 +207,11 @@ defmodule Text.Hyphenation do
   @doc """
   Returns the list of valid hyphenation points within a word.
 
-  A hyphenation point is the number of characters from the start of
-  the word at which a hyphen is permitted. For example, the points
-  of `"hyphenation"` are `[2, 5, 7]`, indicating breaks `hy-phen-a-tion`
-  (two characters from the left is the first break, and so on).
+  A hyphenation point is the number of characters (graphemes) from the
+  start of the word at which a hyphen is permitted. For example, the
+  points of `"hyphenation"` are `[2, 6]`, indicating the breaks
+  `hy-phen-ation` (two characters from the left is the first break, and
+  so on).
 
   ### Arguments
 
@@ -200,8 +221,8 @@ defmodule Text.Hyphenation do
   ### Options
 
   * `:language` is the hyphenation language. The default is `:en`
-    (American English). Other languages must first be loaded with
-    `load_language/2`.
+    (American English). See the module documentation for the bundled
+    languages and how others are loaded.
 
   * `:left_min` is the minimum number of characters at the start of
     the word before the first allowed break. Default is the
@@ -252,10 +273,18 @@ defmodule Text.Hyphenation do
     left_min = Text.Options.get(options, :left_min, minimum || default_left, &minimum?/1)
     right_min = Text.Options.get(options, :right_min, minimum || default_right, &minimum?/1)
 
-    word_lower = String.downcase(word)
-    word_len = String.length(word_lower)
+    # The patterns are composed, so the word must be too.
+    composed =
+      word
+      |> String.downcase()
+      |> String.normalize(:nfc)
 
-    word_lower
+    word_len =
+      composed
+      |> Parser.graphemes()
+      |> length()
+
+    composed
     |> raw_points(table)
     |> Enum.filter(fn p -> p >= left_min and p <= word_len - right_min end)
   end
@@ -268,15 +297,52 @@ defmodule Text.Hyphenation do
     exception_points = Cache.get(table, :exceptions, word, nil)
 
     if is_nil(exception_points) do
-      compute_points(word, table)
+      word
+      |> compute_points(table)
+      |> grapheme_points(word)
     else
       exception_points
     end
   end
 
+  # Patterns match codepoints, and points count graphemes. A point inside
+  # a grapheme would separate a letter from its marks, so it is dropped.
+  defp grapheme_points([], _word) do
+    []
+  end
+
+  defp grapheme_points(codepoint_points, word) do
+    grapheme_index =
+      word
+      |> Parser.graphemes()
+      |> Enum.scan(0, fn grapheme, position -> position + codepoint_count(grapheme) end)
+      |> Enum.with_index(1)
+      |> Map.new()
+
+    Enum.flat_map(codepoint_points, fn point ->
+      grapheme_index
+      |> Map.get(point)
+      |> List.wrap()
+    end)
+  end
+
+  # The composed form is measured, so that the limit is the same for
+  # every form of a word.
   defp short_enough?(word) do
-    byte_size(word) <= @max_word_length * 4 and
-      length(String.to_charlist(word)) <= @max_word_length
+    byte_size(word) <= @max_word_length * @max_decomposed_bytes and
+      composed_length(word) <= @max_word_length
+  end
+
+  defp composed_length(word) do
+    word
+    |> String.normalize(:nfc)
+    |> codepoint_count()
+  end
+
+  defp codepoint_count(string) do
+    string
+    |> String.to_charlist()
+    |> length()
   end
 
   defp minimum?(value) do
@@ -674,8 +740,8 @@ defmodule Text.Hyphenation do
   end
 
   # Liang's algorithm: gather pattern priorities at every gap inside
-  # the dotted word, then return positions where the maximum priority
-  # is odd.
+  # the dotted word, then return the positions, in codepoints, where the
+  # maximum priority is odd.
   defp compute_points(word, table) do
     dotted = "." <> word <> "."
     chars = String.to_charlist(dotted)
@@ -744,7 +810,7 @@ defmodule Text.Hyphenation do
   end
 
   defp insert_hyphens(word, points, hyphen) do
-    graphemes = String.graphemes(word)
+    graphemes = Parser.graphemes(word)
     do_insert(graphemes, 0, points, hyphen, [])
   end
 

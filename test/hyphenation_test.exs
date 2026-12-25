@@ -206,6 +206,89 @@ defmodule Text.HyphenationTest do
     end
   end
 
+  describe "combining marks and normalization" do
+    # Precomposed words with the breaks TeX gives them.
+    @accented [
+      {:fr, "re-pré-sen-ta-tion"},
+      {:fr, "gé-né-ra-li-té"},
+      {:de, "Über-grö-ßen"},
+      {:es, "ave-ri-gua-ción"},
+      {:pt, "co-mu-ni-ca-ção"},
+      {:nl, "ge-ïn-te-res-seer-de"},
+      {:it, "uni-ver-si-tà"}
+    ]
+
+    test "a word has the same breaks composed and decomposed, and keeps its form" do
+      for {language, expected} <- @accented, form <- [:nfc, :nfd] do
+        word =
+          expected
+          |> String.replace("-", "")
+          |> String.normalize(form)
+
+        assert Hyphenation.hyphenate(word, language: language) == String.normalize(expected, form)
+      end
+    end
+
+    test "points, minima and syllables count graphemes" do
+      composed = String.normalize("représentation", :nfc)
+      decomposed = String.normalize("représentation", :nfd)
+
+      for options <- [[], [left_min: 3], [left_min: 4], [right_min: 5]] do
+        options = [language: :fr] ++ options
+
+        assert Hyphenation.points(decomposed, options) == Hyphenation.points(composed, options)
+        assert Hyphenation.count(decomposed, options) == Hyphenation.count(composed, options)
+      end
+    end
+
+    test "the length limit is the same for both forms" do
+      composed = String.duplicate("é", 128)
+      decomposed = String.normalize(composed, :nfd)
+      too_long = String.normalize(composed <> "é", :nfd)
+
+      assert Hyphenation.points(decomposed, language: :fr) ==
+               Hyphenation.points(composed, language: :fr)
+
+      assert Hyphenation.points(too_long, language: :fr) == []
+    end
+
+    @tag :tmp_dir
+    test "a break never separates a letter from its marks", %{tmp_dir: tmp_dir} do
+      # Excerpts of the Hindi and Tamil patterns.
+      hindi = load_patterns(tmp_dir, :xx_hindi_test, "ा1 ि1 1क 1त 1ब 2क् 2्1")
+      assert Hyphenation.hyphenate("किताब", hindi) == "कि-ता-ब"
+
+      # A break is allowed between the consonants of a pair.
+      tamil = load_patterns(tmp_dir, :xx_tamil_test, "1க 1ம 2க்1 2ம்1 2்1")
+      assert Hyphenation.hyphenate("பக்கம்", tamil) == "பக்-கம்"
+      assert Hyphenation.points("பக்கம்", tamil) == [2]
+
+      # Only a break inside a grapheme is possible here, so there is none.
+      marks = load_patterns(tmp_dir, :xx_marks_test, "m1\u0303")
+      assert Hyphenation.points("am\u0303a", marks) == []
+    end
+
+    @tag :tmp_dir
+    test "decomposed patterns and exceptions match both forms", %{tmp_dir: tmp_dir} do
+      patterns = String.normalize("é1t", :nfd)
+      exceptions = String.normalize("é-té-s", :nfd)
+      options = load_patterns(tmp_dir, :xx_decomposed_test, patterns, exceptions)
+
+      for form <- [:nfc, :nfd] do
+        assert Hyphenation.points(String.normalize("bété", form), options) == [2]
+        assert Hyphenation.points(String.normalize("étés", form), options) == [1, 3]
+      end
+    end
+
+    defp load_patterns(tmp_dir, language, patterns, exceptions \\ "") do
+      path = Path.join(tmp_dir, "hyph-#{language}.tex")
+      File.write!(path, "\\patterns{\n#{patterns}\n}\n\\hyphenation{\n#{exceptions}\n}\n")
+
+      assert Hyphenation.load_language(language, path, left_min: 1, right_min: 1) == :ok
+      [language: language]
+    end
+  end
+
   describe "invalid input" do
     test "a word that is not a valid UTF-8 string has no break points" do
       for word <- [nil, 1, :x, %{}, ~c"hyphenation", [], <<0xFF, 0xFE>>] do
