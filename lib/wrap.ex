@@ -2,6 +2,9 @@ defmodule Text.Wrap do
   @moduledoc """
   Wraps plain text to a width.
 
+  The guide [Line wrapping and hyphenation](line_wrapping.html) shows how
+  to use the options together.
+
   `wrap/2` returns the wrapped text and `lines/2` its lines. A line is
   broken only where the
   [Unicode line breaking algorithm](https://www.unicode.org/reports/tr14/)

@@ -40,6 +40,8 @@ Text and language processing for Elixir: language identification, sentiment anal
 
 * **Hyphenation** ([`Text.Hyphenation`](https://hexdocs.pm/text/Text.Hyphenation.html)) — Knuth-Liang patterns; bundled `en-us`, `de-1996`, `fr`, `es`, `it`, `nl`, `pt`, with on-demand fetching for ~80 more from hyph-utf8.
 
+* **Line wrapping** ([`Text.Wrap`](https://hexdocs.pm/text/Text.Wrap.html)) — wraps plain text to a width at Unicode line breaks, choosing the breaks for the whole paragraph as TeX does, with optional hyphenation.
+
 * **Spell correction** ([`Text.Spell`](https://hexdocs.pm/text/Text.Spell.html)) — Norvig-style edit-distance suggestions backed by `Text.WordFreq`.
 
 * **Lemmatization** ([`Text.Lemma`](https://hexdocs.pm/text/Text.Lemma.html)) — dictionary-driven, ~41k bundled English pairs; ~20 more languages auto-downloadable from michmech via `mix text.download_lemma_data`.
@@ -121,6 +123,9 @@ iex> Text.Slug.slugify("Crème Brûlée à la carte")
 iex> Text.Distance.levenshtein("kitten", "sitting")
 3
 
+iex> Text.Wrap.wrap("The quick brown fox jumps over the lazy dog.", width: 16)
+"The quick brown\nfox jumps over\nthe lazy dog."
+
 iex> text = "The quick brown fox jumps over the lazy dog. The dog sleeps."
 iex> [top | _rest] = Text.WordCloud.terms(text, language: :en, scoring: :frequency)
 iex> top
@@ -174,6 +179,8 @@ Every public function that takes a `:language` (or `:locale`) accepts an atom (`
 * **[Part-of-speech tagging and named-entity recognition](https://hexdocs.pm/text/pos_ner.html)** — setup, tag sets, downloading models ahead of time and named servings.
 
 * **[Keyword-in-context concordance](https://hexdocs.pm/text/kwic.html)** — `Text.KWIC.concordance/3`, formatting and usage patterns.
+
+* **[Line wrapping and hyphenation](https://hexdocs.pm/text/line_wrapping.html)** — choosing the breaks, hyphenation, reflowing, indents and measuring text.
 
 * **[Word clouds](https://hexdocs.pm/text/word_clouds.html)** — six scoring backends, layouts, palettes and SVG rendering.
 

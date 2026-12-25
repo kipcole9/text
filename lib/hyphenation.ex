@@ -16,7 +16,7 @@ defmodule Text.Hyphenation do
   where a soft hyphen could be inserted for line-breaking, and where
   a syllable boundary lies. This is the engine that backs both
   hyphenation (`hyphenate/2`) and pattern-based syllable counting
-  (`count/2`).
+  (`count/2`). To wrap text with hyphenation, use `Text.Wrap`.
 
   ### Bundled and on-demand language packs
 

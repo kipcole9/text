@@ -96,6 +96,7 @@ defmodule Text.MixProject do
         "guides/sentiment.md",
         "guides/pos_ner.md",
         "guides/kwic.md",
+        "guides/line_wrapping.md",
         "guides/word_clouds.md"
       ],
       groups_for_extras: [
