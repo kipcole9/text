@@ -9,10 +9,6 @@ defmodule Text.WrapTest do
            "or other display area. A well-known example is e-mail (72 columns), or so."
 
   describe "lines/2" do
-    test "fills each line with as many words as fit" do
-      assert Wrap.lines("aaa bb cc ddddd", width: 6) == ["aaa bb", "cc", "ddddd"]
-    end
-
     test "fits a word that ends exactly at the width" do
       assert Wrap.lines("aaa bbb ccc", width: 7) == ["aaa bbb", "ccc"]
       assert Wrap.lines("aaa bbb ccc", width: 6) == ["aaa", "bbb", "ccc"]
@@ -26,23 +22,11 @@ defmodule Text.WrapTest do
 
     test "keeps lines within the width and loses only the spaces at breaks" do
       for width <- 13..100 do
-        lines = Wrap.lines(@prose, width: width)
-        assert Enum.all?(lines, &(String.length(&1) <= width))
-        assert Enum.all?(lines, &(&1 == String.trim(&1)))
-        assert without_spaces(Enum.join(lines)) == without_spaces(@prose)
-      end
-    end
-
-    test "never leaves room for the first word of the next line" do
-      for width <- 13..100 do
-        pairs =
-          @prose
-          |> Wrap.lines(width: width)
-          |> Enum.chunk_every(2, 1, :discard)
-
-        for [line, next] <- pairs do
-          [word | _rest] = Unicode.String.split(next, break: :line)
-          assert String.length(line) + 1 + String.length(String.trim(word)) > width
+        for algorithm <- [:optimal, :greedy] do
+          lines = Wrap.lines(@prose, width: width, algorithm: algorithm)
+          assert Enum.all?(lines, &(String.length(&1) <= width))
+          assert Enum.all?(lines, &(&1 == String.trim(&1)))
+          assert without_spaces(Enum.join(lines)) == without_spaces(@prose)
         end
       end
     end
@@ -59,6 +43,85 @@ defmodule Text.WrapTest do
 
     test "returns no lines for an empty string" do
       assert Wrap.lines("") == []
+    end
+  end
+
+  describe "lines/2 with algorithm: :greedy" do
+    test "fills each line with as many words as fit" do
+      options = [width: 6, algorithm: :greedy]
+      assert Wrap.lines("aaa bb cc ddddd", options) == ["aaa bb", "cc", "ddddd"]
+    end
+
+    test "never leaves room for the first word of the next line" do
+      for width <- 13..100 do
+        pairs =
+          @prose
+          |> Wrap.lines(width: width, algorithm: :greedy)
+          |> Enum.chunk_every(2, 1, :discard)
+
+        for [line, next] <- pairs do
+          [word | _rest] = Unicode.String.split(next, break: :line)
+          assert String.length(line) + 1 + String.length(String.trim(word)) > width
+        end
+      end
+    end
+  end
+
+  describe "lines/2 with algorithm: :optimal" do
+    test "is the default" do
+      assert Wrap.lines(@prose, width: 21) == Wrap.lines(@prose, width: 21, algorithm: :optimal)
+      assert Wrap.lines(@prose, width: 21) != Wrap.lines(@prose, width: 21, algorithm: :greedy)
+    end
+
+    test "ends a line early to make the next ones better" do
+      assert Wrap.lines("aaa bb cc ddddd", width: 6) == ["aaa", "bb cc", "ddddd"]
+    end
+
+    test "leaves no short word alone on the last line" do
+      text = "aaaaaa bbbbbb ccc d"
+      assert Wrap.lines(text, width: 17, algorithm: :greedy) == ["aaaaaa bbbbbb ccc", "d"]
+      assert Wrap.lines(text, width: 17) == ["aaaaaa bbbbbb", "ccc d"]
+    end
+
+    test "costs as little as the best of every way to break the text" do
+      words = ["a", "bb", "ccc", "dddd", "eeeee", "fffffff", "ggggggggggg"]
+
+      for seed <- 1..300 do
+        :rand.seed(:exsss, {seed, 1, 1})
+        text = Enum.map_join(1..Enum.random(2..9), " ", fn _index -> Enum.random(words) end)
+        width = Enum.random(4..16)
+        indent = String.duplicate(" ", Enum.random(0..4))
+        hanging_indent = String.duplicate(" ", Enum.random(0..4))
+        options = [width: width, indent: indent, hanging_indent: hanging_indent]
+
+        costs =
+          for words_on_lines <- groupings(String.split(text)) do
+            [first | rest] = Enum.map(words_on_lines, &Enum.join(&1, " "))
+            cost([indent <> first | Enum.map(rest, &(hanging_indent <> &1))], width, options)
+          end
+
+        assert_in_delta cost(Wrap.lines(text, options), width, options), Enum.min(costs), 1.0e-6
+      end
+    end
+
+    test "keeps a word that is too wide off the lines it does not need" do
+      options = [width: 8, hanging_indent: "    "]
+      assert Wrap.lines("aa bbbbb", options) == ["aa bbbbb"]
+      assert Wrap.lines("aa bbbbbbbbb c", options) == ["aa", "    bbbbbbbbb", "    c"]
+    end
+
+    test "fills lines that hold more than 250 words" do
+      text = String.duplicate("a ", 2_000)
+      options = [width: 1_000]
+      assert Wrap.lines(text, options) == Wrap.lines(text, [algorithm: :greedy] ++ options)
+    end
+
+    test "takes linear time for characters of no width" do
+      text = String.duplicate("a\u200B", 50_000) <> "bbbb cccc"
+      measure = fn string -> String.length(String.replace(string, ["a", "\u200B"], "")) end
+      {time, lines} = :timer.tc(fn -> Wrap.lines(text, width: 5, measure: measure) end)
+      assert length(lines) == 2
+      assert time < 5_000_000
     end
   end
 
@@ -172,6 +235,16 @@ defmodule Text.WrapTest do
       assert Wrap.lines("aa bb iii", width: 2.5, measure: half) == ["aa bb", "iii"]
     end
 
+    test "accepts widths of any size" do
+      for width <- [1.0e308, 10 ** 400] do
+        assert Wrap.lines("a b", measure: fn _string -> width end, width: 1) == ["a", "b"]
+        assert Wrap.lines("a b", measure: fn _string -> width end, width: width) == ["a", "b"]
+        assert Wrap.lines("a b", width: width) == ["a b"]
+      end
+
+      assert Wrap.lines("a b", width: 1.0e-300) == ["a", "b"]
+    end
+
     test "takes the default measure for a result that is not a width" do
       for result <- [nil, :wide, "3", -1] do
         assert Wrap.lines("aa bb", width: 3, measure: fn _string -> result end) == ["aa", "bb"]
@@ -208,6 +281,7 @@ defmodule Text.WrapTest do
             [1],
             [:a | :b],
             [unknown: 1],
+            [algorithm: :other],
             [width: 0],
             [width: -1],
             [width: nil],
@@ -226,6 +300,48 @@ defmodule Text.WrapTest do
         assert Wrap.lines("ab cd", options) == ["ab cd"]
       end
     end
+  end
+
+  # Every way to put the words on lines, in order.
+  defp groupings([word]) do
+    [[[word]]]
+  end
+
+  defp groupings([word | rest]) do
+    Enum.flat_map(groupings(rest), fn [first | others] = lines ->
+      [[[word] | lines], [[word | first] | others]]
+    end)
+  end
+
+  # The cost of the lines, written apart from the library. Only a word on
+  # its own may be wider than the line.
+  defp cost(lines, width, options) do
+    last = length(lines) - 1
+
+    lines
+    |> Enum.with_index()
+    |> Enum.map(fn {line, index} ->
+      limit = width - String.length(indent_of(index, options))
+      text = String.trim(line)
+      unused = limit - String.length(text)
+
+      cond do
+        unused < 0 and String.contains?(text, " ") -> 1.0e9
+        unused < 0 -> 100_000 - 1000 * unused / width
+        index < last -> 1000 * (unused / width) ** 2
+        not String.contains?(text, " ") and String.length(text) < limit / 4 -> 120
+        true -> 0
+      end
+    end)
+    |> Enum.sum()
+  end
+
+  defp indent_of(0, options) do
+    options[:indent]
+  end
+
+  defp indent_of(_index, options) do
+    options[:hanging_indent]
   end
 
   defp without_spaces(string) do

@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-* `Text.Wrap.wrap/2` and `lines/2` — wrap plain text to a width at the Unicode line breaks. Options include `:newlines`, `:overflow`, `:indent`, `:hanging_indent` and `:measure`.
+* `Text.Wrap.wrap/2` and `lines/2` — wrap plain text to a width, choosing the line breaks for the whole paragraph. Options include `:algorithm`, `:newlines`, `:overflow`, `:indent`, `:hanging_indent` and `:measure`.
 
 ### Fixed
 

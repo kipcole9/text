@@ -8,8 +8,30 @@ defmodule Text.Wrap do
   allows it: after a space or a hyphen in English, between most
   characters in Chinese and Japanese, and never at a non-breaking space.
 
-  Each line takes as many words as fit. A word wider than the line stays
-  whole on a line of its own unless `overflow: :break` is given.
+  A word wider than the line stays whole on a line of its own unless
+  `overflow: :break` is given.
+
+  ### Choosing the breaks
+
+  The breaks are chosen for the whole paragraph, as TeX does, so that its
+  lines are of similar length and its last line is not a single short
+  word. A line may then end before it is full, where that makes the lines
+  after it better. With `algorithm: :greedy` each line takes as many words
+  as fit, as most other tools do.
+
+      iex> text =
+      ...>   "Line breaking is the process of breaking a section of text " <>
+      ...>     "into lines so that it fits."
+      iex> Text.Wrap.lines(text, width: 28, algorithm: :greedy)
+      ["Line breaking is the process", "of breaking a section of",
+       "text into lines so that it", "fits."]
+      iex> Text.Wrap.lines(text, width: 28)
+      ["Line breaking is the process", "of breaking a section of",
+       "text into lines so that", "it fits."]
+
+  A paragraph with more than 250 words on a line is always wrapped as
+  `:greedy` does, since the time to choose the breaks grows with the words
+  on a line.
 
   ### Newlines
 
@@ -40,7 +62,29 @@ defmodule Text.Wrap do
   # spaces are dropped when the line ends at the piece.
   @typep piece :: {String.t(), number(), String.t(), number()}
 
+  # The best way to break the rest of a paragraph: its cost and the number
+  # of pieces on each line.
+  @typep solution :: {cost :: number(), line_lengths :: [pos_integer()]}
+
   @default_width 80
+
+  # Widths are held to this limit, so that squaring one cannot overflow a
+  # float, which raises.
+  @greatest_width 1.0e100
+
+  # The cost of a line is `@unused_cost` times the square of the part of
+  # the width it leaves unused, so an empty line would cost 1000. The other
+  # costs are on the same scale. A last line costs nothing for its unused
+  # width, but `@short_last_line_cost` if it is one word in less than a
+  # quarter of the line. A line that is too wide costs more than any other.
+  @unused_cost 1000
+  @short_last_line_cost 120
+  @too_wide_cost 100_000
+
+  # The most pieces on a line for which the breaks of a whole paragraph are
+  # chosen. Text with many characters of no width could otherwise make each
+  # search as long as the paragraph.
+  @most_pieces_on_line 250
 
   # The mandatory breaks of UAX #14 (classes BK, CR, LF and NL).
   @newlines ["\r\n", "\n", "\r", "\v", "\f", "\u0085", "\u2028", "\u2029"]
@@ -102,6 +146,10 @@ defmodule Text.Wrap do
   * `:width` is the greatest width of a line, including its indent, in
     the units of `:measure`. It is a positive number. The default is
     `#{@default_width}`.
+
+  * `:algorithm` is `:optimal` to choose the breaks of a paragraph
+    together, or `:greedy` to put as many words as fit on each line. The
+    default is `:optimal`.
 
   * `:language` is the language of the line breaking rules, as an atom, a
     string or a `Localize.LanguageTag`. The default is `:en`.
@@ -175,12 +223,19 @@ defmodule Text.Wrap do
 
   defp settings(options) do
     measure = Text.Options.get(options, :measure, &default_measure/1, &is_function(&1, 1))
-    width = Text.Options.get(options, :width, @default_width, &positive_number?/1)
+
+    width =
+      options
+      |> Text.Options.get(:width, @default_width, &positive_number?/1)
+      |> min(@greatest_width)
+
     indent = indent(options, :indent)
     hanging_indent = indent(options, :hanging_indent)
 
     %{
       measure: measure,
+      width: width,
+      algorithm: Text.Options.get(options, :algorithm, :optimal, [:optimal, :greedy]),
       locale: Text.Language.to_locale_string(Text.Options.language(options)),
       newlines: Text.Options.get(options, :newlines, :preserve, [:preserve, :reflow]),
       overflow: Text.Options.get(options, :overflow, :allow, [:allow, :break]),
@@ -211,7 +266,7 @@ defmodule Text.Wrap do
     width = measure.(string)
 
     if is_number(width) and width >= 0 do
-      width
+      min(width, @greatest_width)
     else
       default_measure(string)
     end
@@ -325,10 +380,30 @@ defmodule Text.Wrap do
       [] ->
         [""]
 
-      [first | rest] ->
+      [first | rest] = pieces ->
         rest
         |> fill([first], piece_width(first), settings.first_width, settings.other_width)
+        |> improve(pieces, settings)
         |> render(settings)
+    end
+  end
+
+  # A paragraph that fits on one line has nothing to choose. No line of
+  # another choice can hold more pieces than two of the filled lines, so
+  # these also bound the time the choice takes.
+  defp improve([_line] = lines, _pieces, _settings) do
+    lines
+  end
+
+  defp improve(lines, _pieces, %{algorithm: :greedy}) do
+    lines
+  end
+
+  defp improve(lines, pieces, settings) do
+    if Enum.any?(lines, &(length(&1) > @most_pieces_on_line)) do
+      lines
+    else
+      choose(pieces, settings)
     end
   end
 
@@ -433,6 +508,91 @@ defmodule Text.Wrap do
 
   defp fill([], line, _used, _limit, _other) do
     [Enum.reverse(line)]
+  end
+
+  # Finds the breaks of least total cost. Working from the last piece to
+  # the first, `ends` holds each piece from the current one on, with the
+  # solution for the pieces after it: the places where a line that starts
+  # at the current piece could end.
+  @spec choose([piece(), ...], map()) :: [[piece(), ...]]
+  defp choose([first | rest] = pieces, settings) do
+    {solution, ends} =
+      rest
+      |> Enum.reverse()
+      |> Enum.reduce({{0, []}, []}, fn piece, {solution, ends} ->
+        ends = [{piece, solution} | ends]
+        {best_line(ends, settings.other_width, settings.width), ends}
+      end)
+
+    {_cost, line_lengths} =
+      best_line([{first, solution} | ends], settings.first_width, settings.width)
+
+    split_lines(pieces, line_lengths)
+  end
+
+  defp split_lines([], []) do
+    []
+  end
+
+  defp split_lines(pieces, [length | line_lengths]) do
+    {line, rest} = Enum.split(pieces, length)
+    [line | split_lines(rest, line_lengths)]
+  end
+
+  # The best solution whose first line starts at the first of `ends`. That
+  # piece is on the line even when it is too wide for it.
+  @spec best_line([{piece(), solution()}, ...], number(), number()) :: solution()
+  defp best_line([{{_text, used, spaces, spaces_width}, {cost, lengths}} | ends], limit, width) do
+    best = {cost + line_cost(used, limit, width, lengths, true), [1 | lengths]}
+    best_line(ends, used + spaces_width, spaces == "", 1, best, limit, width)
+  end
+
+  # `used` is the width of the line so far with its trailing spaces. Of
+  # two solutions with the same cost the one with the longer line wins, as
+  # it would when filling lines.
+  defp best_line([{piece, {cost, lengths}} | ends], used, one_word?, count, best, limit, width) do
+    {_text, piece_width, spaces, spaces_width} = piece
+    used = used + piece_width
+
+    if used <= limit do
+      cost = cost + line_cost(used, limit, width, lengths, one_word?)
+      best = cheaper(best, cost, [count + 1 | lengths])
+      one_word? = one_word? and spaces == ""
+      best_line(ends, used + spaces_width, one_word?, count + 1, best, limit, width)
+    else
+      best
+    end
+  end
+
+  defp best_line([], _used, _one_word?, _count, best, _limit, _width) do
+    best
+  end
+
+  defp cheaper({best_cost, _lengths} = best, cost, _new_lengths) when best_cost < cost do
+    best
+  end
+
+  defp cheaper(_best, cost, lengths) do
+    {cost, lengths}
+  end
+
+  # Costs are multiplied by the square of the width rather than divided by
+  # it, so that they are exact when the widths are integers. A line with no
+  # lines after it is the last.
+  defp line_cost(used, limit, width, _lengths_after, _one_word?) when used > limit do
+    @too_wide_cost * width * width + @unused_cost * width * (used - limit)
+  end
+
+  defp line_cost(used, limit, width, [], true) when used * 4 < limit do
+    @short_last_line_cost * width * width
+  end
+
+  defp line_cost(_used, _limit, _width, [], _one_word?) do
+    0
+  end
+
+  defp line_cost(used, limit, _width, _lengths_after, _one_word?) do
+    @unused_cost * (limit - used) * (limit - used)
   end
 
   defp render([first | rest], settings) do
