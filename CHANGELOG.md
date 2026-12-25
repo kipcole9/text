@@ -2,11 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.2.0] — Unreleased
+## [1.2.0] — 2026-12-26
 
 ### Added
 
 * `Text.Wrap.wrap/2` and `lines/2` — wrap plain text to a width, choosing the line breaks for the whole paragraph. Options include `:hyphenate`, `:algorithm`, `:newlines`, `:overflow`, `:indent`, `:hanging_indent` and `:measure`.
+
+### Changed
+
+* `unicode_string` 2.5 or later is required, for the display width that `Text.Wrap` measures by default.
 
 ### Fixed
 

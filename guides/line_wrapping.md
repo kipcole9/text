@@ -94,7 +94,16 @@ iex> Text.Wrap.lines("id 9f6069d9e990eec4e49ec873", width: 10, overflow: :break)
 
 ## Measuring text
 
-The default measure counts characters as a reader sees them, so a letter and its accent are one. To wrap for a proportional font, or in any other unit, pass a function that returns the width of a string. `:width` is then in the same unit, and may be a fraction:
+The width is in terminal columns by default, measured by `Unicode.String.display_width/1`. Most characters take one column; Chinese and Japanese characters and most emoji take two, and an accent on a letter takes none:
+
+```elixir
+iex> Text.Wrap.lines("日本語の文章です。", width: 8)
+["日本語の", "文章で", "す。"]
+```
+
+Some East Asian terminals give two columns to characters such as `±` and `①` as well. For those, use `measure: &Unicode.String.display_width(&1, ambiguous: :wide)`.
+
+To wrap for a proportional font, or in any other unit, pass a function that returns the width of a string. `:width` is then in the same unit, and may be a fraction:
 
 ```elixir
 iex> widths = %{"i" => 0.25, "l" => 0.25, "m" => 0.85, "w" => 0.75, " " => 0.3}

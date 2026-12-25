@@ -14,7 +14,7 @@ Both modules require the optional `:bumblebee` dependency, plus the recommended 
 # mix.exs
 defp deps do
   [
-    {:text, "~> 1.1"},
+    {:text, "~> 1.2"},
     {:bumblebee, "~> 0.8"},
     {:exla, "~> 1.0"}
   ]

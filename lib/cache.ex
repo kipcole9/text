@@ -27,7 +27,7 @@ defmodule Text.Cache do
 
   ```elixir
   # mix.exs
-  {:text, "~> 1.1", runtime: false}
+  {:text, "~> 1.2", runtime: false}
 
   # application.ex
   children = [

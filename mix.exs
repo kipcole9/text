@@ -1,7 +1,7 @@
 defmodule Text.MixProject do
   use Mix.Project
 
-  @version "1.1.0"
+  @version "1.2.0"
 
   def project do
     [
@@ -165,7 +165,7 @@ defmodule Text.MixProject do
       {:unicode, "~> 2.2"},
       {:unicode_idna, "~> 0.3"},
       {:unicode_transform, "~> 1.0"},
-      {:unicode_string, "~> 2.1"},
+      {:unicode_string, "~> 2.5"},
       {:phoenix_html, "~> 4.0"},
       {:ex_doc, "~> 0.35", only: [:dev, :release], optional: true},
       {:benchee, "~> 1.0", only: :dev, runtime: false},

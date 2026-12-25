@@ -77,7 +77,7 @@ Add `text` to your dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:text, "~> 1.1"}
+    {:text, "~> 1.2"}
   ]
 end
 ```
@@ -98,7 +98,7 @@ To own the supervision yourself, set the dependency to `runtime: false` so the `
 
 ```elixir
 # mix.exs
-{:text, "~> 1.1", runtime: false}
+{:text, "~> 1.2", runtime: false}
 
 # lib/my_app/application.ex
 children = [
@@ -190,4 +190,4 @@ The full reference is on [HexDocs](https://hexdocs.pm/text).
 
 ## License
 
-Text is under the Apache License 2.0; the data it bundles is under the Apache 2.0, MIT, BSD 3-Clause, CC-BY-SA 4.0 and ODbL 1.0 licences and similar terms, all listed with their sources in [LICENSE.md](https://github.com/kipcole9/text/blob/v1.1.0/LICENSE.md).
+Text is under the Apache License 2.0; the data it bundles is under the Apache 2.0, MIT, BSD 3-Clause, CC-BY-SA 4.0 and ODbL 1.0 licences and similar terms, all listed with their sources in [LICENSE.md](https://github.com/kipcole9/text/blob/v1.2.0/LICENSE.md).

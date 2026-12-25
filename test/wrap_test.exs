@@ -269,8 +269,8 @@ defmodule Text.WrapTest do
 
   describe "lines/2 with Chinese, Japanese and Thai" do
     test "breaks between characters but not before closing punctuation" do
-      assert Wrap.lines("日本語の文章、です。", width: 4) == ["日本語の", "文章、で", "す。"]
-      assert Wrap.lines("日本語。", width: 3) == ["日本", "語。"]
+      assert Wrap.lines("日本語の文章、です。", width: 8) == ["日本語の", "文章、で", "す。"]
+      assert Wrap.lines("日本語。", width: 6) == ["日本", "語。"]
     end
 
     test "keeps all of a run of Thai" do
@@ -352,6 +352,33 @@ defmodule Text.WrapTest do
   end
 
   describe "lines/2 with :measure" do
+    test "measures terminal columns by default" do
+      assert Wrap.lines("日本語", width: 6) == ["日本語"]
+      assert Wrap.lines("日本語", width: 5) == ["日本", "語"]
+      assert Wrap.lines("cafe\u0301 au", width: 7) == ["cafe\u0301 au"]
+      assert Wrap.lines("👨‍👩‍👧 🇦🇺 ab", width: 5) == ["👨‍👩‍👧 🇦🇺", "ab"]
+    end
+
+    test "keeps lines within the width in every script" do
+      for text <- [
+            "日本語の文章、です。",
+            "👨‍👩‍👧 family 🇦🇺 flag ｶﾞ",
+            "தமிழ் பக்கம் எழுத்து",
+            "❤️❤️❤️ ok"
+          ],
+          width <- 2..20 do
+        lines = Wrap.lines(text, width: width, overflow: :break)
+        assert Enum.all?(lines, &(Unicode.String.display_width(&1) <= width))
+        assert without_spaces(Enum.join(lines)) == without_spaces(text)
+      end
+    end
+
+    test "takes the ambiguous characters as wide when asked" do
+      measure = &Unicode.String.display_width(&1, ambiguous: :wide)
+      assert Wrap.lines("±± ±±", width: 5) == ["±± ±±"]
+      assert Wrap.lines("±± ±±", width: 5, measure: measure) == ["±±", "±±"]
+    end
+
     test "measures with the function" do
       half = fn string -> String.length(string) * 0.5 end
       assert Wrap.lines("aa bb iii", width: 2.5, measure: half) == ["aa bb", "iii"]

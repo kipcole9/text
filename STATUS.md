@@ -1,7 +1,7 @@
 # Status
 
-**Status:** active, 2026-12-15
+**Status:** active, 2026-12-26
 
-**Next release:** 1.1.0
+**Next release:** 1.2.0
 
-Text 1.0.0 is on hex (2026-09-21). The unreleased 1.1.0 judges `:strict_idn` hosts label by label with `Unicode.IDNA.Security`, clears three dependency security advisories, drops Jason, and makes `Text.Extract`, `Text.Language` and the fastText dictionary decoder return a value instead of raising on malformed input. Functional work is tracked in `TODO.md`.
+Text 1.1.0 is on hex (2026-12-26). The unreleased 1.2.0 adds `Text.Wrap`, which wraps plain text to a display width with optional hyphenation, and corrects the break points of `Text.Hyphenation` for decomposed words, scripts with combining marks and several languages. Functional work is tracked in `TODO.md`.

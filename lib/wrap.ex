@@ -231,8 +231,8 @@ defmodule Text.Wrap do
 
   * `:measure` is a function that takes a string and returns its width, a
     non-negative number. Words and the spaces between them are measured
-    separately and their widths added. The default counts characters
-    (grapheme clusters).
+    separately and their widths added. The default is
+    `Unicode.String.display_width/1`, the number of terminal columns.
 
   Unknown options, and options with an invalid value, are ignored and
   the default applies.
@@ -254,6 +254,9 @@ defmodule Text.Wrap do
 
       iex> Text.Wrap.lines("incomprehensible", width: 6, overflow: :break)
       ["incomp", "rehens", "ible"]
+
+      iex> Text.Wrap.lines("日本語の文章です。", width: 8)
+      ["日本語の", "文章で", "す。"]
 
   """
   @doc since: "1.2.0"
@@ -281,7 +284,8 @@ defmodule Text.Wrap do
   # ---- options ----------------------------------------------------------
 
   defp settings(options) do
-    measure = Text.Options.get(options, :measure, &default_measure/1, &is_function(&1, 1))
+    measure =
+      Text.Options.get(options, :measure, &Unicode.String.display_width/1, &is_function(&1, 1))
 
     width =
       options
@@ -357,19 +361,12 @@ defmodule Text.Wrap do
     if is_number(width) and width >= 0 do
       min(width, @greatest_width)
     else
-      default_measure(string)
+      Unicode.String.display_width(string)
     end
   end
 
-  # Stands in for the display width function requested of
-  # `unicode_string`: it counts a wide character as 1 column, not 2.
-  defp default_measure(string) do
-    string
-    |> graphemes()
-    |> length()
-  end
-
-  # Not `String.graphemes/1`, which joins the consonants of a Tamil pair
+  # The characters as `Unicode.String.display_width/1` measures them. Not
+  # `String.graphemes/1`, which joins the consonants of a Tamil pair
   # that a line break may separate.
   defp graphemes(string) do
     Unicode.String.split(string, break: :grapheme)
