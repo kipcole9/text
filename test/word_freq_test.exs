@@ -5,7 +5,7 @@ defmodule Text.WordFreqTest do
   alias Text.WordFreq
 
   test "count/2 returns positive for common words and 0 for unknown" do
-    assert WordFreq.count("the") > 1_000_000_000
+    assert WordFreq.count("the") > 1_000_000
     assert WordFreq.count("zzzznotaword") == 0
   end
 
@@ -24,8 +24,8 @@ defmodule Text.WordFreqTest do
     assert WordFreq.zipf("zzzznotaword") == 0.0
   end
 
-  test "rank/2 — 'the' is most frequent" do
-    assert WordFreq.rank("the") == 1
+  test "rank/2 — 'you' is most frequent in the subtitle corpus" do
+    assert WordFreq.rank("you") == 1
     assert is_nil(WordFreq.rank("zzzznotaword"))
   end
 

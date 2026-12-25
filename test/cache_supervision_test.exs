@@ -13,7 +13,7 @@ defmodule Text.CacheSupervisionTest do
   test "every function works, uncached, without the cache" do
     refute Cache.running?()
 
-    assert WordFreq.rank("the") == 1
+    assert WordFreq.rank("you") == 1
 
     assert WordFreq.top(2)
            |> length() == 2
@@ -33,7 +33,7 @@ defmodule Text.CacheSupervisionTest do
     {:ok, supervisor} = Supervisor.start_link([Cache], strategy: :one_for_one)
 
     assert Cache.running?()
-    assert WordFreq.rank("the") == 1
+    assert WordFreq.rank("you") == 1
     assert {:ok, _table} = Cache.cached(WordFreq, "en")
     assert Emoji.add_emoji(%{"🫎" => "moose_test"}) == :ok
     assert Emoji.demojize("🫎") == ":moose_test:"

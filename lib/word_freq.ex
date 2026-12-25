@@ -11,16 +11,15 @@ defmodule Text.WordFreq do
   ### Bundled and on-demand language packs
 
   Seven frequency tables are bundled at compile time and loaded
-  with zero I/O on first lookup:
+  with zero I/O on first lookup: `en`, `de`, `fr`, `es`, `it`, `nl`
+  and `pt`. Each holds the top 30,000 entries of Hermit Dave's
+  [FrequencyWords](https://github.com/hermitdave/FrequencyWords) list
+  for the OpenSubtitles 2018 corpus, licensed CC-BY-SA 4.0.
 
-  * `en` — top 30,000 American English words from the Google Web
-    Trillion Word Corpus (Peter Norvig's distribution at
-    <https://norvig.com/ngrams/>).
-
-  * `de`, `fr`, `es`, `it`, `nl`, `pt` — top 30,000 entries each
-    from Hermit Dave's
-    [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
-    lists of the OpenSubtitles 2018 corpus, licensed CC-BY-SA 4.0.
+  The corpus is film and television subtitles, so the counts reflect
+  spoken language: in English `you` ranks above `the`, and technical
+  terms such as `login` may be missing. The lists split contractions
+  into two entries, so `don't` is counted as `don` and `'t`.
 
   Other languages are resolved through `Text.Data` from the cache
   directory (`:data_dir`/`wordfreq/`, default
@@ -64,12 +63,10 @@ defmodule Text.WordFreq do
   # `priv/wordfreq/<lang>.tsv` is read at compile time and embedded
   # into `@bundled` so first-call lookup is zero-I/O.
   #
-  # English data is from Peter Norvig's distribution of the Google
-  # Web Trillion Word Corpus. The other six are derived from
-  # Hermit Dave's
+  # The data is the first 30,000 lines of each `<lang>_50k.txt` under
+  # `content/2018` in Hermit Dave's
   # [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
-  # lists of the OpenSubtitles 2018 corpus (CC-BY-SA 4.0), trimmed to
-  # the top 30,000 entries.
+  # (OpenSubtitles 2018, CC-BY-SA 4.0), with a tab as the separator.
   @bundled_langs ~w(en de fr es it nl pt)
 
   for lang <- @bundled_langs do
@@ -212,7 +209,7 @@ defmodule Text.WordFreq do
 
   ### Examples
 
-      iex> Text.WordFreq.rank("the")
+      iex> Text.WordFreq.rank("you")
       1
 
       iex> Text.WordFreq.rank("definitely_not_a_real_word_xyz")
@@ -249,7 +246,7 @@ defmodule Text.WordFreq do
 
       iex> [{first, _} | _] = Text.WordFreq.top(5)
       iex> first
-      "the"
+      "you"
 
   """
   @spec top(pos_integer(), keyword()) :: [{String.t(), pos_integer()}]

@@ -34,9 +34,7 @@ The data and code listed below come from other projects and stay under their own
 
 ### Word frequencies
 
-* **German, Spanish, French, Italian, Dutch and Portuguese** — `priv/wordfreq/{de,es,fr,it,nl,pt}.tsv` come from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave, built from the [OpenSubtitles 2018](http://opus.nlpl.eu/OpenSubtitles2018.php) corpus. The content is under the [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) licence. The lists are cut to the 30,000 most frequent words, and are under the same licence.
-
-* **English** — `priv/wordfreq/en.tsv` comes from Peter Norvig's [Natural Language Corpus Data](https://norvig.com/ngrams/), derived from the Google Web Trillion Word Corpus, which the Linguistic Data Consortium distributes. The MIT License given there covers the code; no licence is stated for the data. The list is cut to the 30,000 most frequent words.
+`priv/wordfreq/` comes from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave, built from the [OpenSubtitles 2018](http://opus.nlpl.eu/OpenSubtitles2018.php) corpus. The content is under the [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) licence. The lists are cut to the 30,000 most frequent words and converted to tab-separated files, and are under the same licence.
 
 ### Lemmas
 

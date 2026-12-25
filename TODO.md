@@ -12,7 +12,7 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## In progress
 
-* [ ] **1.1.0 release review** — in progress: `color` 1.x allowed; the Dale-Chall, Spache and AFINN data cleaned; third-party licences collected in `LICENSE.md`. Left: a decision on the English word frequencies, which have no stated licence, bad-input hardening of the Bumblebee modules, `groups_for_modules`, the README house structure, and running the guide examples.
+* [ ] **1.1.0 release review** — in progress: `color` 1.x allowed; the Dale-Chall, Spache and AFINN data cleaned; third-party licences collected in `LICENSE.md`. Left: bad-input hardening of the Bumblebee modules, `groups_for_modules`, the README house structure, and running the guide examples.
 
 ## Blocked
 

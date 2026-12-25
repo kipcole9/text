@@ -28,6 +28,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * The lock moves to `decimal` 3.2.1, `phoenix_html` 4.4.0 and `yaml_elixir` 2.13.1, clearing three `mix hex.audit` advisories, and to the latest of every other dependency. Text calls none of the affected functions.
 
+* `Text.WordFreq` takes its English counts from FrequencyWords (OpenSubtitles 2018), like the other languages, because the previous list had no stated data licence. English counts, ranks and Zipf scores change, and with them `Text.Spell` suggestions.
+
 ### Fixed
 
 * The docs named the wrong licence for some bundled data: the FrequencyWords lists and the Emoji Sentiment Ranking are CC-BY-SA 4.0, and the translated AFINN lists are MIT.
