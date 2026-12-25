@@ -558,20 +558,14 @@ defmodule Text.Extract do
   # Attribute values are escaped. Attribute names cannot be escaped, so
   # an attribute whose name is not a valid HTML attribute name, or whose
   # value is not a string, atom or number, is dropped rather than written.
-  defp render_attrs(attrs) when is_list(attrs) or is_map(attrs) do
-    Enum.flat_map(attrs, &render_attr/1)
-  end
-
-  defp render_attrs(_other) do
-    []
+  defp render_attrs(attrs) do
+    attrs
+    |> Text.Options.pairs()
+    |> Enum.flat_map(&render_attr/1)
   end
 
   defp render_attr({name, value}) do
     attribute(attribute_name(name), attribute_value(value))
-  end
-
-  defp render_attr(_other) do
-    []
   end
 
   defp attribute({:ok, name}, {:ok, value}) do

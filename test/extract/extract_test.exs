@@ -331,6 +331,22 @@ defmodule Text.ExtractTest do
       end
     end
 
+    test "an improper attribute list ends at its tail" do
+      attrs = [{:class, "c"} | :improper]
+
+      assert render("see foo.com", url_attrs: attrs) ==
+               ~s|see <a href="https://foo.com" class="c">foo.com</a>|
+
+      assert render("mail a@foo.com", email_attrs: attrs) ==
+               ~s|mail <a href="mailto:a@foo.com" class="c">a@foo.com</a>|
+    end
+
+    test "a struct given as attributes does not raise" do
+      for option <- [:url_attrs, :email_attrs] do
+        assert render("foo.com a@foo.com", [{option, URI.parse("x")}]) =~ "foo.com"
+      end
+    end
+
     test "attributes may be given as a map" do
       assert render("see foo.com", url_attrs: %{class: "c"}) ==
                ~s|see <a href="https://foo.com" class="c">foo.com</a>|
