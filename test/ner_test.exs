@@ -14,6 +14,48 @@ defmodule Text.NERTest do
     end
   end
 
+  if Code.ensure_loaded?(Bumblebee) do
+    describe "extract/2 with a stub serving" do
+      setup do
+        entities = [
+          %{phrase: "Ada", label: "PER", start: 0, end: 3, score: 0.9},
+          %{phrase: "Rome", label: "LOC", start: 7, end: 11, score: 0.4}
+        ]
+
+        {:ok, serving: Text.StubServing.new(fn _text -> %{entities: entities} end)}
+      end
+
+      test "runs a named serving process", %{serving: serving} do
+        start_supervised!({Nx.Serving, serving: serving, name: __MODULE__.Serving})
+
+        assert [%Entity{text: "Ada", type: :per, start: 0, end: 3}, %Entity{type: :loc}] =
+                 NER.extract("Ada in Rome", serving: __MODULE__.Serving)
+      end
+
+      test "text that is not a valid UTF-8 string has no entities", %{serving: serving} do
+        for text <- [nil, 1, :x, %{}, ~c"text", [], <<0xFF, 0xFE>>] do
+          assert NER.extract(text, serving: serving) == []
+        end
+      end
+
+      test ":min_score filters, and is ignored when it is not a number", %{serving: serving} do
+        assert [%Entity{text: "Ada"}] = NER.extract("x", serving: serving, min_score: 0.5)
+
+        for min_score <- [nil, "0.5", :high, %{}] do
+          assert [_, _] = NER.extract("x", serving: serving, min_score: min_score)
+        end
+      end
+
+      @tag :tmp_dir
+      @tag :capture_log
+      test "there are no entities when the model cannot be loaded", %{tmp_dir: dir} do
+        Text.StubServing.without_models(dir, fn ->
+          assert NER.extract("Ada", model: "no-such/model") == []
+        end)
+      end
+    end
+  end
+
   describe "extract/2 against the real model" do
     @describetag :requires_bumblebee_model
 

@@ -154,6 +154,8 @@ The first call to `tag/2` or `extract/2` does several expensive things in sequen
 
 This is a 10–30 second cost depending on disk speed and EXLA initialisation. Once done, the compiled `Nx.Serving` is cached in `Text.Cache` keyed by the model id; subsequent calls in the same VM hit the cache and run in single-digit milliseconds.
 
+If the model cannot be loaded or run — there is no network, or the `:model` is misspelled or made for another task — the result is `[]` and the reason is logged as a warning. The failure is not cached, so the next call tries again.
+
 To reset the cache (in tests, or when switching defn options):
 
 ```elixir

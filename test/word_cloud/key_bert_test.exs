@@ -21,6 +21,35 @@ defmodule Text.WordCloud.Backends.KeyBERTTest do
   end
 
   if Code.ensure_loaded?(Bumblebee) do
+    describe "KeyBERT backend with a stub serving" do
+      setup do
+        answer = fn
+          "beta" -> %{embedding: Nx.tensor([0.0, 1.0])}
+          _text -> %{embedding: Nx.tensor([1.0, 0.0])}
+        end
+
+        {:ok, serving: Text.StubServing.new(answer)}
+      end
+
+      test "ranks candidates by similarity with a named serving process", %{serving: serving} do
+        start_supervised!({Nx.Serving, serving: serving, name: __MODULE__.Serving})
+        options = [serving: __MODULE__.Serving, ngram_range: {1, 1}]
+
+        assert [{"alpha", 2.0, 1, :word}, {"beta", 1.0, 1, :word}] =
+                 "alpha beta"
+                 |> KeyBERT.score(options)
+                 |> Enum.sort()
+      end
+
+      @tag :tmp_dir
+      @tag :capture_log
+      test "there are no terms when the model cannot be loaded", %{tmp_dir: dir} do
+        Text.StubServing.without_models(dir, fn ->
+          assert KeyBERT.score("alpha beta", model: "no-such/model") == []
+        end)
+      end
+    end
+
     @moduletag :requires_bumblebee_model
 
     @moduletag timeout: 600_000

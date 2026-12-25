@@ -33,7 +33,7 @@ defmodule Text.Sentiment.Backends.Bumblebee do
   For production deployments where cold start is unacceptable, start
   a named serving process at boot via
   `Bumblebee.Text.text_classification/3` + `Nx.Serving.start_link/1`,
-  then pass `serving: <name_or_pid>` to `analyze/2` to skip the cache
+  then pass `serving: <name>` to `analyze/2` to skip the cache
   entirely.
 
   ### Tokenizer override
@@ -68,6 +68,14 @@ defmodule Text.Sentiment.Backends.Bumblebee do
   Unlike the lexicon backend, no `:matched`/`:tokens` counts are
   included — the underlying model is opaque about which tokens it used.
 
+  ### When there is no prediction
+
+  Text that is not a valid UTF-8 string, and a model that cannot be
+  loaded or run, give a `:neutral` result with a `:compound` of `0.0`
+  and every score `0.0`. A model failure is also logged as a warning.
+  Unknown options, and options with an invalid value, are ignored and
+  the default applies.
+
   ### Language
 
   XLM-RoBERTa is intrinsically multilingual; no per-language routing
@@ -91,24 +99,43 @@ defmodule Text.Sentiment.Backends.Bumblebee do
       "cardiffnlp/twitter-xlm-roberta-base-sentiment" => "FacebookAI/xlm-roberta-base"
     }
 
+    @no_scores %{positive: 0.0, neutral: 0.0, negative: 0.0}
+
     @impl true
-    def analyze(text, options \\ []) when is_binary(text) do
-      serving = resolve_serving(options)
-      %{predictions: predictions} = Nx.Serving.run(serving, text)
+    def analyze(text, options \\ []) do
+      options = Text.Options.keyword(options)
 
+      if Text.Options.string?(text) do
+        analyze_text(text, options)
+      else
+        result(:neutral, 0.0, @no_scores, options)
+      end
+    end
+
+    defp analyze_text(text, options) do
+      case Text.Serving.run(text, options, serving_config()) do
+        {:ok, [_ | _] = predictions} -> predicted(predictions, options)
+        _no_prediction -> result(:neutral, 0.0, @no_scores, options)
+      end
+    end
+
+    defp predicted(predictions, options) do
       scores = predictions_to_scores(predictions)
-      pos = Map.get(scores, :positive, 0.0)
-      neg = Map.get(scores, :negative, 0.0)
-      compound = pos - neg
-      label = top_label(predictions)
-      thresholds = label_thresholds(options)
+      compound = Map.get(scores, :positive, 0.0) - Map.get(scores, :negative, 0.0)
 
+      predictions
+      |> top_label()
+      |> label_with_thresholds(compound, label_thresholds(options))
+      |> result(compound, scores, options)
+    end
+
+    defp result(label, compound, scores, options) do
       %{
-        label: label_with_thresholds(label, compound, thresholds),
+        label: label,
         compound: compound,
         scores: scores,
         backend: __MODULE__,
-        model: model_id(options),
+        model: Text.Serving.model(options, serving_config()),
         language:
           options
           |> Keyword.get(:language)
@@ -116,62 +143,25 @@ defmodule Text.Sentiment.Backends.Bumblebee do
       }
     end
 
-    # ---- internal: serving cache ----------------------------------------
+    # ---- internal: serving ----------------------------------------------
 
-    defp resolve_serving(options) do
-      serving = Keyword.get(options, :serving)
-
-      if is_nil(serving) do
-        model = model_id(options)
-        cached_serving(model, options)
-      else
-        serving
-      end
+    defp serving_config do
+      %{
+        owner: __MODULE__,
+        model: @default_model,
+        tokenizers: @tokenizer_overrides,
+        compile: [batch_size: 1, sequence_length: 128],
+        result: :predictions,
+        build: &build_serving/3
+      }
     end
 
-    defp cached_serving(model, options) do
-      cache_key = {{__MODULE__, :serving}, model}
-
-      case Text.Cache.fetch(cache_key) do
-        {:ok, serving} ->
-          serving
-
-        :error ->
-          serving = build_serving(model, options)
-          Text.Cache.put(cache_key, serving)
-          serving
-      end
-    end
-
-    defp build_serving(model, options) do
-      defn_options = Keyword.get(options, :defn_options, default_defn_options())
-      compile = Keyword.get(options, :compile, batch_size: 1, sequence_length: 128)
-      tokenizer_repo = resolve_tokenizer_repo(model, options)
-
-      {:ok, model_info} = Bumblebee.load_model({:hf, model})
-      {:ok, tokenizer} = Bumblebee.load_tokenizer({:hf, tokenizer_repo})
-
-      Bumblebee.Text.text_classification(model_info, tokenizer,
-        compile: compile,
-        defn_options: defn_options,
-        scores_function: :softmax
+    defp build_serving(model_info, tokenizer, options) do
+      Bumblebee.Text.text_classification(
+        model_info,
+        tokenizer,
+        [scores_function: :softmax] ++ options
       )
-    end
-
-    defp resolve_tokenizer_repo(model, options) do
-      Keyword.get(options, :tokenizer_repo) || Map.get(@tokenizer_overrides, model, model)
-    end
-
-    defp default_defn_options do
-      if Code.ensure_loaded?(EXLA) do
-        [compiler: EXLA]
-      else
-        []
-      end
-    end
-
-    defp model_id(options) do
-      Keyword.get(options, :model, @default_model)
     end
 
     # ---- internal: result shaping --------------------------------------
@@ -240,8 +230,8 @@ defmodule Text.Sentiment.Backends.Bumblebee do
     end
 
     defp label_thresholds(options) do
-      pos = Keyword.get(options, :positive_threshold, 0.05)
-      neg = Keyword.get(options, :negative_threshold, -0.05)
+      pos = Text.Options.get(options, :positive_threshold, 0.05, &is_number/1)
+      neg = Text.Options.get(options, :negative_threshold, -0.05, &is_number/1)
       {pos, neg}
     end
 
@@ -270,18 +260,8 @@ defmodule Text.Sentiment.Backends.Bumblebee do
 
     """
     @spec reset(String.t() | :all) :: :ok
-    def reset(model \\ @default_model)
-
-    def reset(:all) do
-      Text.Cache.delete_tagged({__MODULE__, :serving})
-    end
-
-    def reset(model) when is_binary(model) do
-      Text.Cache.delete({{__MODULE__, :serving}, model})
-    end
-
-    def reset(_model) do
-      :ok
+    def reset(model \\ @default_model) do
+      Text.Serving.reset(__MODULE__, model)
     end
   else
     def analyze(_text, _options \\ []) do

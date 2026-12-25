@@ -30,6 +30,49 @@ defmodule Text.Sentiment.Backends.BumblebeeTest do
     end
   end
 
+  if Code.ensure_loaded?(Bumblebee) do
+    describe "Backends.Bumblebee.analyze/2 with a stub serving" do
+      setup do
+        predictions = [%{label: "positive", score: 0.7}, %{label: "negative", score: 0.1}]
+        {:ok, serving: Text.StubServing.new(fn _text -> %{predictions: predictions} end)}
+      end
+
+      test "runs a named serving process", %{serving: serving} do
+        start_supervised!({Nx.Serving, serving: serving, name: __MODULE__.Serving})
+        options = [backend: Sentiment.Backends.Bumblebee, serving: __MODULE__.Serving]
+
+        assert %{label: :positive, scores: %{positive: 0.7, negative: 0.1}} =
+                 Sentiment.analyze("good", options)
+      end
+
+      test "text that is not a valid UTF-8 string is neutral", %{serving: serving} do
+        for text <- [nil, 1, :x, %{}, ~c"text", [], <<0xFF, 0xFE>>] do
+          result = Sentiment.Backends.Bumblebee.analyze(text, serving: serving)
+          assert result.label == :neutral
+          assert result.compound == 0.0
+          assert result.scores == %{positive: 0.0, neutral: 0.0, negative: 0.0}
+        end
+      end
+
+      test "thresholds that are not numbers take the default", %{serving: serving} do
+        for value <- [nil, "1", :x] do
+          options = [serving: serving, positive_threshold: value, negative_threshold: value]
+          assert Sentiment.Backends.Bumblebee.analyze("good", options).label == :positive
+        end
+      end
+
+      @tag :tmp_dir
+      @tag :capture_log
+      test "the result is neutral when the model cannot be loaded", %{tmp_dir: dir} do
+        Text.StubServing.without_models(dir, fn ->
+          result = Sentiment.Backends.Bumblebee.analyze("good", model: "no-such/model")
+          assert result.label == :neutral
+          assert result.model == "no-such/model"
+        end)
+      end
+    end
+  end
+
   describe "Backends.Bumblebee.analyze/2 — needs network + model download" do
     @describetag :requires_bumblebee_model
 

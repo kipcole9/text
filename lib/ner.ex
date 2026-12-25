@@ -113,8 +113,9 @@ defmodule Text.NER do
     * `:model` — the Hugging Face model id. Defaults to the
       multilingual `"#{@default_model}"`.
 
-    * `:serving` — pass a name or pid of a pre-started `Nx.Serving`
-      to skip the lazy cache.
+    * `:serving` — the name of a running `Nx.Serving` process, or an
+      `Nx.Serving` struct, to use instead of a serving cached in
+      `Text.Cache`.
 
     * `:compile` — defn-compilation options. Defaults to
       `[batch_size: 1, sequence_length: 256]`.
@@ -125,6 +126,11 @@ defmodule Text.NER do
     ### Returns
 
     * A list of `Text.NER.Entity` structs in document order.
+
+    An empty list is also returned for a `text` that is not a valid
+    UTF-8 string, and when the model cannot be loaded or run, in which
+    case the reason is logged as a warning. Unknown options, and options
+    with an invalid value, are ignored and the default applies.
 
     ### Examples
 
@@ -141,14 +147,26 @@ defmodule Text.NER do
 
     """
     @spec extract(String.t(), keyword()) :: [Entity.t()]
-    def extract(text, options \\ []) when is_binary(text) do
-      serving = resolve_serving(options)
-      min_score = Keyword.get(options, :min_score, 0.0)
+    def extract(text, options \\ []) do
+      if Text.Options.string?(text) do
+        extract_text(text, Text.Options.keyword(options))
+      else
+        []
+      end
+    end
 
-      %{entities: entities} = Nx.Serving.run(serving, text)
+    defp extract_text(text, options) do
+      min_score = Text.Options.get(options, :min_score, 0.0, &is_number/1)
 
+      case Text.Serving.run(text, options, serving_config()) do
+        {:ok, entities} -> scored_entities(entities, min_score)
+        :error -> []
+      end
+    end
+
+    defp scored_entities(entities, min_score) do
       entities
-      |> Enum.filter(fn e -> e.score >= min_score end)
+      |> Enum.filter(fn entity -> entity.score >= min_score end)
       |> Enum.map(&to_entity/1)
     end
 
@@ -181,72 +199,29 @@ defmodule Text.NER do
 
     """
     @spec reset(String.t() | :all) :: :ok
-    def reset(model \\ @default_model)
-
-    def reset(:all) do
-      Text.Cache.delete_tagged({__MODULE__, :serving})
-    end
-
-    def reset(model) when is_binary(model) do
-      Text.Cache.delete({{__MODULE__, :serving}, model})
-    end
-
-    def reset(_model) do
-      :ok
+    def reset(model \\ @default_model) do
+      Text.Serving.reset(__MODULE__, model)
     end
 
     # ---- internal -----------------------------------------------------
 
-    defp resolve_serving(options) do
-      serving = Keyword.get(options, :serving)
-
-      if is_nil(serving) do
-        model = Keyword.get(options, :model, @default_model)
-        cached_serving(model, options)
-      else
-        serving
-      end
+    defp serving_config do
+      %{
+        owner: __MODULE__,
+        model: @default_model,
+        tokenizers: @tokenizer_overrides,
+        compile: [batch_size: 1, sequence_length: 256],
+        result: :entities,
+        build: &build_serving/3
+      }
     end
 
-    defp cached_serving(model, options) do
-      cache_key = {{__MODULE__, :serving}, model}
-
-      case Text.Cache.fetch(cache_key) do
-        {:ok, serving} ->
-          serving
-
-        :error ->
-          serving = build_serving(model, options)
-          Text.Cache.put(cache_key, serving)
-          serving
-      end
-    end
-
-    defp build_serving(model, options) do
-      compile = Keyword.get(options, :compile, batch_size: 1, sequence_length: 256)
-      defn_options = Keyword.get(options, :defn_options, default_defn_options())
-      tokenizer_repo = resolve_tokenizer_repo(model, options)
-
-      {:ok, model_info} = Bumblebee.load_model({:hf, model})
-      {:ok, tokenizer} = Bumblebee.load_tokenizer({:hf, tokenizer_repo})
-
-      Bumblebee.Text.token_classification(model_info, tokenizer,
-        compile: compile,
-        defn_options: defn_options,
-        aggregation: :same
+    defp build_serving(model_info, tokenizer, options) do
+      Bumblebee.Text.token_classification(
+        model_info,
+        tokenizer,
+        [aggregation: :same] ++ options
       )
-    end
-
-    defp resolve_tokenizer_repo(model, options) do
-      Keyword.get(options, :tokenizer_repo) || Map.get(@tokenizer_overrides, model, model)
-    end
-
-    defp default_defn_options do
-      if Code.ensure_loaded?(EXLA) do
-        [compiler: EXLA]
-      else
-        []
-      end
     end
 
     defp to_entity(raw) do

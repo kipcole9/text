@@ -49,8 +49,9 @@ defmodule Text.WordCloud.Backends.KeyBERT do
     needed for sentence-transformer models, which ship complete
     tokenizers).
 
-  * `:serving` — name or pid of a pre-started `Nx.Serving` to skip
-    the lazy `Text.Cache` cache. Recommended for production.
+  * `:serving` — the name of a running `Nx.Serving` process, or an
+    `Nx.Serving` struct, to use instead of a serving cached in
+    `Text.Cache`. Recommended for production.
 
   * `:candidate_pool_size` — cap on the number of candidates
     embedded; large documents can produce hundreds of phrases and
@@ -62,6 +63,9 @@ defmodule Text.WordCloud.Backends.KeyBERT do
 
   Standard `Text.WordCloud` orchestrator options (`:language`,
   `:stopwords`, `:case_fold`, `:locale`) are honoured.
+
+  There are no terms when the model cannot be loaded or run; the reason
+  is logged as a warning.
 
   """
 
@@ -104,15 +108,15 @@ defmodule Text.WordCloud.Backends.KeyBERT do
     end
 
     defp score_candidates(text, candidates, options) do
-      serving = resolve_serving(options)
-
-      doc_embedding =
-        embed!(serving, [text])
-        |> hd()
-
       candidate_texts = Enum.map(candidates, fn {tokens, _c, _k} -> Enum.join(tokens, " ") end)
-      candidate_embeddings = embed!(serving, candidate_texts)
 
+      case Text.Serving.run_all([text | candidate_texts], options, serving_config()) do
+        {:ok, [doc_embedding | embeddings]} -> rank(candidates, doc_embedding, embeddings)
+        :error -> []
+      end
+    end
+
+    defp rank(candidates, doc_embedding, candidate_embeddings) do
       candidates
       |> Enum.zip(candidate_embeddings)
       |> Enum.map(fn {{tokens, count, kind}, embedding} ->
@@ -124,63 +128,28 @@ defmodule Text.WordCloud.Backends.KeyBERT do
       end)
     end
 
-    # ---- internal: serving cache --------------------------------------
+    # ---- internal: serving --------------------------------------------
 
-    defp resolve_serving(options) do
-      serving = Keyword.get(options, :serving)
-
-      if is_nil(serving) do
-        model = Keyword.get(options, :model, @default_model)
-        cached_serving(model, options)
-      else
-        serving
-      end
+    defp serving_config do
+      %{
+        owner: __MODULE__,
+        model: @default_model,
+        tokenizers: %{},
+        compile: [batch_size: 16, sequence_length: 128],
+        result: :embedding,
+        build: &build_serving/3
+      }
     end
 
-    defp cached_serving(model, options) do
-      cache_key = {{__MODULE__, :serving}, model}
-
-      case Text.Cache.fetch(cache_key) do
-        {:ok, serving} ->
-          serving
-
-        :error ->
-          serving = build_serving(model, options)
-          Text.Cache.put(cache_key, serving)
-          serving
-      end
-    end
-
-    defp build_serving(model, options) do
-      defn_options = Keyword.get(options, :defn_options, default_defn_options())
-      compile = Keyword.get(options, :compile, batch_size: 16, sequence_length: 128)
-      tokenizer_repo = Keyword.get(options, :tokenizer_repo, model)
-
-      {:ok, model_info} = Bumblebee.load_model({:hf, model})
-      {:ok, tokenizer} = Bumblebee.load_tokenizer({:hf, tokenizer_repo})
-
-      Bumblebee.Text.text_embedding(model_info, tokenizer,
-        compile: compile,
-        defn_options: defn_options,
-        output_attribute: :hidden_state,
-        output_pool: :mean_pooling
+    defp build_serving(model_info, tokenizer, options) do
+      Bumblebee.Text.text_embedding(
+        model_info,
+        tokenizer,
+        [output_attribute: :hidden_state, output_pool: :mean_pooling] ++ options
       )
     end
 
-    defp default_defn_options do
-      if Code.ensure_loaded?(EXLA) do
-        [compiler: EXLA]
-      else
-        []
-      end
-    end
-
-    # ---- internal: embedding + similarity -----------------------------
-
-    defp embed!(serving, texts) when is_list(texts) do
-      texts
-      |> Enum.map(fn text -> Nx.Serving.run(serving, text).embedding end)
-    end
+    # ---- internal: similarity -----------------------------------------
 
     defp cosine_similarity(a, b) do
       dot =
@@ -236,18 +205,8 @@ defmodule Text.WordCloud.Backends.KeyBERT do
 
     """
     @spec reset(String.t() | :all) :: :ok
-    def reset(model \\ @default_model)
-
-    def reset(:all) do
-      Text.Cache.delete_tagged({__MODULE__, :serving})
-    end
-
-    def reset(model) when is_binary(model) do
-      Text.Cache.delete({{__MODULE__, :serving}, model})
-    end
-
-    def reset(_model) do
-      :ok
+    def reset(model \\ @default_model) do
+      Text.Serving.reset(__MODULE__, model)
     end
   else
     def score(_input, _options) do

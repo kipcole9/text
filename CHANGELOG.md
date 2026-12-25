@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+* `Text.POS`, `Text.NER`, `Text.Sentiment.Backends.Bumblebee` and the KeyBERT word-cloud backend accept the name of a running `Nx.Serving` as `:serving`, as documented; it raised before.
+
+* The same four modules no longer raise on invalid input, or when a model cannot be loaded or run: they return an empty or neutral result and log the reason as a warning.
+
 * The docs named the wrong licence for some bundled data: the FrequencyWords lists and the Emoji Sentiment Ranking are CC-BY-SA 4.0, and the translated AFINN lists are MIT.
 
 * `Text.Readability.dale_chall/2` and `Text.Readability.spache/2` counted 46 Dale-Chall easy words (such as "above" and "absent") and ten Spache contractions as hard, because of trailing spaces and `can\t`-style entries in the bundled lists. Both lists are cleaned, and "can’t" now matches "can't".
