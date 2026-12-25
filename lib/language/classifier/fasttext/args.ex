@@ -18,19 +18,21 @@ defmodule Text.Language.Classifier.Fasttext.Args do
   @type loss :: :hs | :ns | :softmax | :ova
   @type model :: :cbow | :sg | :sup
 
+  # The file holds signed integers, so a damaged model can give a negative
+  # one; `ModelLoader` checks the fields that inference depends on.
   @type t :: %__MODULE__{
-          dim: non_neg_integer(),
-          ws: non_neg_integer(),
-          epoch: non_neg_integer(),
-          min_count: non_neg_integer(),
-          neg: non_neg_integer(),
-          word_ngrams: non_neg_integer(),
+          dim: integer(),
+          ws: integer(),
+          epoch: integer(),
+          min_count: integer(),
+          neg: integer(),
+          word_ngrams: integer(),
           loss: loss(),
           model: model(),
-          bucket: non_neg_integer(),
-          minn: non_neg_integer(),
-          maxn: non_neg_integer(),
-          lr_update_rate: non_neg_integer(),
+          bucket: integer(),
+          minn: integer(),
+          maxn: integer(),
+          lr_update_rate: integer(),
           t: float()
         }
 

@@ -23,12 +23,13 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
 
   alias Text.Language.Classifier.Fasttext.Entry
 
+  # `pruneidx_size` is `-1` for a model that was never pruned.
   @type t :: %__MODULE__{
           size: non_neg_integer(),
           nwords: non_neg_integer(),
           nlabels: non_neg_integer(),
-          ntokens: non_neg_integer(),
-          pruneidx_size: non_neg_integer(),
+          ntokens: integer(),
+          pruneidx_size: integer(),
           entries: [Entry.t()],
           word_to_index: %{String.t() => non_neg_integer()},
           pruneidx: %{integer() => integer()}

@@ -62,6 +62,9 @@ defmodule Text.SpellTest do
     test "a word longer than the limit is returned unchanged, quickly" do
       word = String.duplicate("qz", 500)
 
+      # Loads the language table, which is not part of what is timed.
+      _loaded = Spell.correct("the")
+
       {microseconds, result} = :timer.tc(fn -> Spell.correct(word) end)
 
       assert result == word

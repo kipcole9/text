@@ -218,6 +218,9 @@ defmodule Text.HyphenationTest do
     test "a word longer than the limit is returned unchanged, quickly" do
       word = String.duplicate("hyphenation", 1000)
 
+      # Loads the language table, which is not part of what is timed.
+      _loaded = Hyphenation.hyphenate("hyphenation")
+
       {microseconds, result} = :timer.tc(fn -> Hyphenation.hyphenate(word) end)
 
       assert result == word
