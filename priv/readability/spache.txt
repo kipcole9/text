@@ -141,9 +141,9 @@ call
 came
 camp
 can
+can't
 candle
 candy
-can\t
 cap
 captain
 car
@@ -207,7 +207,7 @@ cup
 curtain
 cut
 d
-Dad
+dad
 dance
 danger
 dangerous
@@ -220,7 +220,7 @@ decide
 deep
 desk
 did
-didn\t
+didn't
 die
 different
 dig
@@ -235,8 +235,8 @@ doctor
 does
 dog
 dollar
+don't
 done
-don\t
 door
 down
 dragon
@@ -394,6 +394,7 @@ hat
 hate
 have
 he
+he's
 head
 hear
 heard
@@ -405,7 +406,6 @@ hen
 her
 here
 herself
-he\s
 hid
 hide
 high
@@ -436,12 +436,11 @@ hurry
 hurt
 husband
 i
-I
+i'll
+i'm
 ice
 idea
 if
-I\ll
-I\m
 imagine
 important
 in
@@ -453,7 +452,7 @@ into
 invite
 is
 it
-it\s
+it's
 its
 j
 jacket
@@ -500,7 +499,7 @@ left
 leg
 less
 let
-let\s
+let's
 letter
 lick
 lift
@@ -655,6 +654,7 @@ perhaps
 person
 pet
 pick
+picket
 picnic
 picture
 pie
@@ -670,7 +670,6 @@ pleasant
 please
 plenty
 plow
-picket
 point
 poke
 pole
@@ -902,7 +901,7 @@ tent
 than
 thank
 that
-that\s
+that's
 the
 their
 them
@@ -1037,8 +1036,8 @@ woke
 wolf
 woman
 women
+won't
 wonder
-won\t
 wood
 word
 wore

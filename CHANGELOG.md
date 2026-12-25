@@ -28,6 +28,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+* `Text.Readability.dale_chall/2` and `Text.Readability.spache/2` counted 46 Dale-Chall easy words (such as "above" and "absent") and ten Spache contractions as hard, because of trailing spaces and `can\t`-style entries in the bundled lists. Both lists are cleaned, and "can’t" now matches "can't".
+
+* `Text.Sentiment.Lexicons.AFINN` no longer carries the `ErrorWithTranslation` and `ErrorUndefined` keys that the upstream machine translation left in 53 language lexicons.
+
 * `:strict_idn` now applies the UTS #39 host check to email addresses as well as URLs, so `bob@xn--80ak6aa92e.com` is refused with `:mixed_script`, a new `Text.Extract.Email` reason.
 
 * `Text.Extract.autolink/2` no longer writes `:url_attrs` and `:email_attrs` names unchecked, which allowed markup injection: invalid names, and values that are not strings, atoms or numbers, are dropped. An unknown `:href_scheme` now falls back to `https`.

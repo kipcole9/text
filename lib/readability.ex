@@ -44,12 +44,14 @@ defmodule Text.Readability do
   @dale_chall_words @dale_chall_path
                     |> File.read!()
                     |> String.split(~r/\r?\n/, trim: true)
+                    |> Enum.map(&String.trim/1)
                     |> Enum.map(&String.downcase/1)
                     |> MapSet.new()
 
   @spache_words @spache_path
                 |> File.read!()
                 |> String.split(~r/\r?\n/, trim: true)
+                |> Enum.map(&String.trim/1)
                 |> Enum.map(&String.downcase/1)
                 |> MapSet.new()
 
@@ -136,7 +138,7 @@ defmodule Text.Readability do
       Enum.reduce(words, {0, 0, 0, 0, 0, 0}, fn word, {sy, poly, long, letters, dc, sp} ->
         s = Syllable.count(word)
         l = letters_in(word)
-        word_lower = String.downcase(word)
+        word_lower = list_form(word)
         word_len = String.length(word)
 
         {
@@ -698,6 +700,15 @@ defmodule Text.Readability do
     word
     |> String.to_charlist()
     |> Enum.any?(&letter?/1)
+  end
+
+  # The form a word takes in the easy-word lists: lower case, with a
+  # typographic apostrophe (U+2019) written as an ASCII one, so that
+  # "Can’t" finds "can't".
+  defp list_form(word) do
+    word
+    |> String.downcase()
+    |> String.replace("’", "'")
   end
 
   # One for a word that has the property, zero for one that does not.

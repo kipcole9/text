@@ -47,6 +47,10 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
 
   @negators_json Path.join(["data", "affin", "languages", "negators", "all.json"])
 
+  # Keys the upstream machine translation wrote where a translation
+  # failed. They are not words in any language.
+  @translation_failures ["ErrorWithTranslation", "ErrorUndefined"]
+
   @impl true
   def run(args) do
     {options, _, _} = OptionParser.parse(args, switches: [overwrite: :boolean])
@@ -95,6 +99,7 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
     json_path
     |> File.read!()
     |> decode_json!()
+    |> Enum.reject(fn {word, _score} -> word in @translation_failures end)
     |> Enum.sort()
     |> Enum.map_join("\n", fn {word, score} -> "#{word}\t#{score}" end)
     |> case do

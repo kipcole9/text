@@ -48,6 +48,19 @@ defmodule Text.ReadabilityTest do
       assert stats.average_sentence_length == 0.0
       assert stats.average_syllables_per_word == 0.0
     end
+
+    test "every word on the Dale-Chall easy list counts as easy" do
+      stats = Readability.statistics("Above all, the absent boy will accept it.")
+      assert stats.difficult_words == 0
+    end
+
+    test "contractions on the easy lists count as easy, with either apostrophe" do
+      for text <- ["I can't. He's here. Let's go.", "I can’t. He’s here. Let’s go."] do
+        stats = Readability.statistics(text)
+        assert stats.difficult_words == 0
+        assert stats.unfamiliar_words == 0
+      end
+    end
   end
 
   describe "metric formulas" do

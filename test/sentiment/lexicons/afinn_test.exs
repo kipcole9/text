@@ -71,6 +71,14 @@ defmodule Text.Sentiment.Lexicons.AFINNTest do
       end
     end
 
+    test "holds no machine-translation failure markers" do
+      for tag <- AFINN.available() do
+        lexicon = AFINN.lexicon(tag)
+        refute Map.has_key?(lexicon, "ErrorWithTranslation"), "#{tag} has ErrorWithTranslation"
+        refute Map.has_key?(lexicon, "ErrorUndefined"), "#{tag} has ErrorUndefined"
+      end
+    end
+
     test "is empty for an unknown tag or a non-tag" do
       for tag <- [:nonexistent_locale, nil, "en", 1, %{}] do
         assert AFINN.lexicon(tag) == %{}
