@@ -2,8 +2,8 @@ defmodule Text.WordCloud.Backends.YAKE do
   @moduledoc """
   YAKE! (Yet Another Keyword Extractor) backend for `Text.WordCloud`.
 
-  Implements the unsupervised, statistical keyword-extraction algorithm
-  described in [Campos et al., *Information Sciences* 509,
+  An implementation in Elixir of the unsupervised, statistical
+  keyword-extraction algorithm described in [Campos et al., *Information Sciences* 509,
   2020](https://doi.org/10.1016/j.ins.2019.09.013). YAKE! computes five
   per-word features (casing, position, frequency, relatedness to
   context, sentence dispersion) entirely from the input document, then
@@ -29,23 +29,28 @@ defmodule Text.WordCloud.Backends.YAKE do
   * `:ngram_range` — `{min, max}` candidate length. Defaults to
     `{1, 3}` (the YAKE paper's default).
 
-  * `:window_size` — neighbour-context window for the relatedness
-    feature. Defaults to `1` (immediate neighbours), matching the
-    reference implementation.
+  * `:window_size` — accepted for the relatedness feature's context
+    window but not used yet: only a word's immediate neighbours count.
+    Defaults to `1`.
 
   Standard `Text.WordCloud` orchestrator options (`:language`,
   `:stopwords`, `:case_fold`, `:locale`) are honoured.
 
   ### Caveats
 
-  This is a faithful but simplified port of the algorithm: the five
-  features are computed exactly as in the paper, but the
-  candidate-generation rules use the stricter "phrases must start
-  and end with a non-stopword" form rather than the paper's full
-  composition rules. In practice this produces output well-correlated
-  with the reference Python implementation (`LIAAD/yake`); a
-  differential-fixture test against that implementation is a
-  follow-up.
+  Scores follow the published formulas but are not those of the authors'
+  own Python package, and the ranking can differ from it:
+
+  * The casing feature is damped by `log2(1 + tf)`, and sentences are
+    numbered from one in the position feature.
+
+  * The mean and deviation of word frequency are taken over every word,
+    stopwords included.
+
+  * A phrase must start and end with a word that is not a stopword.
+    A stopword inside it is scored like any other word.
+
+  * Phrases may span a comma or other punctuation inside a sentence.
 
   """
 
@@ -324,10 +329,8 @@ defmodule Text.WordCloud.Backends.YAKE do
   # ---- candidate generation -------------------------------------------
 
   # YAKE candidates are n-grams that **start and end with a non-stopword**
-  # — interior stopwords are allowed (they get a high penalty score in
-  # the composition step). This is the simplified YAKE candidate rule;
-  # the LIAAD reference uses the same boundary rule plus a few extra
-  # punctuation/heuristic filters that we omit here.
+  # — interior stopwords are allowed. This is the simplified YAKE candidate rule;
+  # phrases may span punctuation inside a sentence.
   defp generate_candidates(folded_sentences, min_n, max_n, stopwords) do
     Enum.flat_map(folded_sentences, fn sentence ->
       Enum.flat_map(min_n..max_n//1, fn n ->

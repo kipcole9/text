@@ -58,6 +58,7 @@ defmodule Text.Similarity do
   @typedoc """
   A bag of tokens — anything `Enum` can iterate. Strings get converted
   to grapheme n-grams; lists, MapSets, etc. are used as-is.
+
   """
   @type bag :: String.t() | Enumerable.t()
 

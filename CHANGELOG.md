@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * `LICENSE.md` now lists every third-party source the package carries with its licence, and `mix.exs` declares them all; `priv/stopwords/LICENSE` is folded into it.
 
+* The README and guides are corrected against what the code returns, and the documentation of the YAKE! backend says where it differs from the authors' package.
+
 * Jason is no longer a dependency: `mix text.gen_afinn_lexicons` decodes with Erlang's `:json`. Bumblebee and Credo still bring it in transitively.
 
 * The lock moves to `decimal` 3.2.1, `phoenix_html` 4.4.0 and `yaml_elixir` 2.13.1, clearing three `mix hex.audit` advisories, and to the latest of every other dependency. Text calls none of the affected functions.
@@ -31,6 +33,12 @@ All notable changes to this project are documented here. The format follows [Kee
 * `Text.WordFreq` takes its English counts from FrequencyWords (OpenSubtitles 2018), like the other languages, because the previous list had no stated data licence. English counts, ranks and Zipf scores change, and with them `Text.Spell` suggestions.
 
 ### Fixed
+
+* `Text.POS` recognises the labels of its own default model, which it did not: proper nouns and prepositions came back as `:unknown`. Universal Dependencies and Penn Treebank labels now give the same tags.
+
+* `Text.POS.tag/2` returns one entry for each word, in the case of the text, as documented. Neighbouring words with the same tag were joined into one entry in lower case.
+
+* `Text.Data.fetch/3` returns an error instead of raising for invalid arguments, or when the cache directory cannot be created.
 
 * `Text.POS`, `Text.NER`, `Text.Sentiment.Backends.Bumblebee` and the KeyBERT word-cloud backend accept the name of a running `Nx.Serving` as `:serving`, as documented; it raised before.
 

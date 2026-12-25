@@ -1,7 +1,7 @@
 defmodule Text.MixProject do
   use Mix.Project
 
-  @version "1.0.0"
+  @version "1.1.0"
 
   def project do
     [
@@ -101,7 +101,54 @@ defmodule Text.MixProject do
       groups_for_extras: [
         Guides: ~r"guides/.*"
       ],
+      groups_for_modules: groups_for_modules(),
       assets: %{"guides/word_clouds_assets" => "word_clouds_assets"}
+    ]
+  end
+
+  # Every module but `Text` itself is in a group.
+  defp groups_for_modules do
+    [
+      "Language identification": [
+        Text.Language,
+        Text.Language.Classifier.Fasttext,
+        Text.Language.Classifier.Fasttext.Detection,
+        Text.Language.Classifier.Fasttext.Locale,
+        Text.Language.Classifier.Fasttext.Model,
+        Text.Language.Classifier.Fasttext.ModelLoader,
+        Text.Language.Classifier.Fasttext.ScriptDetector
+      ],
+      Sentiment: ~r/^Text\.Sentiment/,
+      "Tagging and entities": [Text.POS, Text.NER, Text.NER.Entity],
+      "Extraction and cleaning": [
+        ~r/^Text\.Extract/,
+        Text.Clean,
+        Text.Emoji,
+        Text.PII,
+        Text.Slug,
+        Text.Truecase
+      ],
+      "Words and sentences": [
+        Text.Hyphenation,
+        Text.Segment,
+        Text.Stopwords,
+        Text.Syllable
+      ],
+      "Spelling and morphology": [Text.Inflect.En, Text.Lemma, Text.Spell, Text.WordFreq],
+      "Comparison and phonetics": [Text.Distance, Text.Similarity, ~r/^Text\.Phonetic/],
+      "Statistics and search": [
+        ~r/^Text\.IR/,
+        ~r/^Text\.KWIC/,
+        Text.Collocation,
+        Text.Embedding,
+        Text.Ngram,
+        Text.Readability,
+        Text.Summarize,
+        Text.Word
+      ],
+      "Word clouds": ~r/^Text\.WordCloud/,
+      "Data and caching": [Text.Cache, Text.Data],
+      Internals: ~r/^Text\.Language\.Classifier\.Fasttext\./
     ]
   end
 
@@ -118,7 +165,7 @@ defmodule Text.MixProject do
       {:unicode_transform, "~> 1.0"},
       {:unicode_string, "~> 2.1"},
       {:phoenix_html, "~> 4.0"},
-      {:ex_doc, "~> 0.21 or ~> 0.30", only: [:dev, :release], optional: true},
+      {:ex_doc, "~> 0.35", only: [:dev, :release], optional: true},
       {:benchee, "~> 1.0", only: :dev, runtime: false},
       {:yaml_elixir, "~> 2.9", only: [:test], runtime: false},
       {:dialyxir, "~> 1.0", only: [:dev], runtime: false, optional: true},
@@ -146,23 +193,23 @@ defmodule Text.MixProject do
   #
   # Recognised per-dep flags: `TEXT_SKIP_EXLA`, `TEXT_SKIP_BUMBLEBEE`,
   # `TEXT_SKIP_LOCALIZE`, `TEXT_SKIP_COLOR`.
-  # Mix dep tuples come in two shapes: `{name, requirement, opts}` for
-  # Hex deps and `{name, opts}` for path/git deps. Both carry our
-  # private `:skip` key in `opts`; extract it uniformly.
-  defp dep_skipped?({_name, _req, opts}) do
-    System.get_env(opts[:skip]) == "1"
+  # Mix dep tuples come in two shapes: `{name, requirement, options}` for
+  # Hex deps and `{name, options}` for path/git deps. Both carry our
+  # private `:skip` key in `options`; extract it uniformly.
+  defp dep_skipped?({_name, _requirement, options}) do
+    System.get_env(options[:skip]) == "1"
   end
 
-  defp dep_skipped?({_name, opts}) do
-    System.get_env(opts[:skip]) == "1"
+  defp dep_skipped?({_name, options}) do
+    System.get_env(options[:skip]) == "1"
   end
 
-  defp strip_skip_key({name, req, opts}) do
-    {name, req, Keyword.delete(opts, :skip)}
+  defp strip_skip_key({name, requirement, options}) do
+    {name, requirement, Keyword.delete(options, :skip)}
   end
 
-  defp strip_skip_key({name, opts}) do
-    {name, Keyword.delete(opts, :skip)}
+  defp strip_skip_key({name, options}) do
+    {name, Keyword.delete(options, :skip)}
   end
 
   defp runtime_optional_deps do

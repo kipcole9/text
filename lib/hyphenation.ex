@@ -18,11 +18,17 @@ defmodule Text.Hyphenation do
   the common European-language paths are zero-I/O:
 
   * `en-us` — American English (~5,000 patterns plus DEK's exception list)
+
   * `de-1996` — German (modern spelling)
+
   * `fr` — French
+
   * `es` — Spanish
+
   * `it` — Italian
+
   * `nl` — Dutch
+
   * `pt` — Portuguese
 
   Every other hyph-utf8 language pack (Russian, Hindi, and ~75
@@ -432,6 +438,35 @@ defmodule Text.Hyphenation do
     load_language_auto(language, [])
   end
 
+  @doc """
+  Loads the hyphenation patterns for a language from a file, or with options.
+
+  The form of `load_language/1` that takes a path or options; see it for the
+  file format.
+
+  ### Arguments
+
+  * `language` is an atom identifying the language.
+
+  * `tex_path` is the path to a TeX pattern file. A keyword list of
+    options may be given in its place.
+
+  ### Options
+
+  * `:left_min` and `:right_min`, as for `load_language/1`.
+
+  ### Returns
+
+  * As for `load_language/1`.
+
+  ### Example
+
+  ```elixir
+  Text.Hyphenation.load_language(:my_custom, "/path/to/hyph-my-custom.tex")
+  #=> :ok
+  ```
+
+  """
   @spec load_language(atom(), keyword() | Path.t()) :: :ok | {:error, Exception.t()}
   def load_language(language, options) when is_list(options) do
     load_language_auto(language, options)
@@ -441,6 +476,36 @@ defmodule Text.Hyphenation do
     load_language_from_path(language, tex_path, [])
   end
 
+  @doc """
+  Loads the hyphenation patterns for a language from a file.
+
+  The form of `load_language/1` that takes a path and options; see it for the
+  file format.
+
+  ### Arguments
+
+  * `language` is an atom identifying the language.
+
+  * `tex_path` is the path to a TeX pattern file.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * `:left_min` and `:right_min`, as for `load_language/1`.
+
+  ### Returns
+
+  * As for `load_language/1`.
+
+  ### Example
+
+  ```elixir
+  Text.Hyphenation.load_language(:my_custom, "/path/to/hyph-my-custom.tex", left_min: 1)
+  #=> :ok
+  ```
+
+  """
   @spec load_language(atom(), Path.t(), keyword()) :: :ok | {:error, Exception.t()}
   def load_language(language, tex_path, options) do
     load_language_from_path(language, tex_path, options)

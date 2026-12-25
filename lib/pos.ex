@@ -7,7 +7,7 @@ defmodule Text.POS do
   Backed by a pre-trained transformer loaded through Bumblebee's
   `token_classification/3` serving — the default model is
   [`vblagoje/bert-english-uncased-finetuned-pos`](https://huggingface.co/vblagoje/bert-english-uncased-finetuned-pos),
-  trained on the OntoNotes 5.0 / Penn Treebank tag set.
+  whose labels are the Universal Dependencies part-of-speech tags.
 
   ### Optional dependency
 
@@ -16,8 +16,8 @@ defmodule Text.POS do
   `:text`; add them to your application's `mix.exs` to enable this
   module:
 
-      {:bumblebee, "~> 0.6"},
-      {:exla, "~> 0.9"}
+      {:bumblebee, "~> 0.8"},
+      {:exla, "~> 1.0"}
 
   Without `:bumblebee`, calling `tag/2` raises with a clear "add
   these to your deps" message.
@@ -39,10 +39,12 @@ defmodule Text.POS do
 
   ### Result shape
 
-  `tag/2` returns a list of `{token, tag, score}` triples. The
-  `tag` is an atom drawn from the model's label set — for the
-  default English model that's the Penn Treebank-derived
-  `:noun, :verb, :adj, :adv, :pron, :det, :punct, …`.
+  `tag/2` returns one `{token, tag, score}` triple for each word. The
+  model's Universal Dependencies or Penn Treebank label becomes one of
+  `:noun` (proper nouns included), `:verb`, `:aux`, `:modal`, `:adj`,
+  `:adv`, `:pron`, `:det`, `:prep`, `:conj`, `:num`, `:part`,
+  `:interj`, `:sym` and `:punct`, or `:unknown` when the label is in
+  neither set.
 
   ### Languages
 
@@ -73,6 +75,64 @@ defmodule Text.POS do
       "vblagoje/bert-english-uncased-finetuned-pos" => "google-bert/bert-base-uncased"
     }
 
+    # The default model labels words with the Universal Dependencies
+    # tags; other English models use the Penn Treebank ones. Both map to
+    # the same coarse atoms. A label in neither is looked up in
+    # `@label_prefixes`, then as an existing atom.
+    @labels %{
+      "ADJ" => :adj,
+      "ADP" => :prep,
+      "ADV" => :adv,
+      "AUX" => :aux,
+      "CCONJ" => :conj,
+      "CONJ" => :conj,
+      "DET" => :det,
+      "INTJ" => :interj,
+      "NOUN" => :noun,
+      "NUM" => :num,
+      "PART" => :part,
+      "PRON" => :pron,
+      "PROPN" => :noun,
+      "PUNCT" => :punct,
+      "SCONJ" => :conj,
+      "SYM" => :sym,
+      "VERB" => :verb,
+      "X" => :unknown,
+      "IN" => :prep,
+      "TO" => :prep,
+      "CC" => :conj,
+      "UH" => :interj,
+      "CD" => :num,
+      "MD" => :modal,
+      "PDT" => :det,
+      "WDT" => :det,
+      "WP" => :pron,
+      "WP$" => :pron,
+      "WRB" => :adv,
+      "EX" => :pron,
+      "RP" => :part,
+      "POS" => :part,
+      "." => :punct,
+      "," => :punct,
+      ":" => :punct,
+      "(" => :punct,
+      ")" => :punct,
+      "-LRB-" => :punct,
+      "-RRB-" => :punct,
+      "``" => :punct,
+      "''" => :punct
+    }
+
+    # The inflected Penn Treebank tags, such as `NNS` and `VBD`.
+    @label_prefixes [
+      {"NN", :noun},
+      {"VB", :verb},
+      {"JJ", :adj},
+      {"RB", :adv},
+      {"PRP", :pron},
+      {"DT", :det}
+    ]
+
     @doc """
     Returns the part-of-speech tags for `text`.
 
@@ -97,7 +157,8 @@ defmodule Text.POS do
 
     ### Returns
 
-    * A list of `{token, tag, score}` triples.
+    * A list of `{token, tag, score}` triples, one for each word.
+      Neighbouring words with the same tag share one score.
 
     An empty list is also returned for a `text` that is not a valid
     UTF-8 string, and when the model cannot be loaded or run, in which
@@ -126,13 +187,38 @@ defmodule Text.POS do
 
     defp tag_text(text, options) do
       case Text.Serving.run(text, options, serving_config()) do
-        {:ok, entities} -> Enum.map(entities, &to_tagged_token/1)
+        {:ok, entities} -> Enum.flat_map(entities, &to_tagged_tokens(&1, text))
         :error -> []
       end
     end
 
-    defp to_tagged_token(entity) do
-      {entity.phrase, label_to_atom(entity.label), entity.score}
+    # The serving groups neighbouring words that have the same label, so
+    # a group is split back into its words.
+    defp to_tagged_tokens(entity, text) do
+      tag = label_to_atom(entity.label)
+
+      entity
+      |> surface_form(text)
+      |> String.split()
+      |> Enum.map(&{&1, tag, entity.score})
+    end
+
+    # The words as they are in `text`: the phrase of an uncased model is
+    # in lower case. A tokenizer without offsets gives only the phrase.
+    defp surface_form(%{start: first, end: last, phrase: phrase}, text)
+         when is_integer(first) and is_integer(last) and first >= 0 and last > first and
+                last <= byte_size(text) do
+      form = binary_part(text, first, last - first)
+
+      if String.valid?(form) do
+        form
+      else
+        phrase
+      end
+    end
+
+    defp surface_form(entity, _text) do
+      entity.phrase
     end
 
     @doc """
@@ -189,40 +275,8 @@ defmodule Text.POS do
       )
     end
 
-    # Penn Treebank / OntoNotes tags are uppercase strings ("NN",
-    # "NNS", "VB", "VBD", ...). Map to coarser atoms for ergonomics;
-    # callers needing the fine-grained tag can use the model's raw
-    # label by reaching into the underlying serving directly.
-    # Prefix rules: leading substring → coarse POS atom.
-    @label_prefix_rules [
-      {"NN", :noun},
-      {"VB", :verb},
-      {"JJ", :adj},
-      {"RB", :adv},
-      {"PRP", :pron},
-      {"DT", :det}
-    ]
-
-    # Exact-match rules: whole label → coarse POS atom.
-    @label_exact_rules %{
-      "IN" => :prep,
-      "TO" => :prep,
-      "CC" => :conj,
-      "UH" => :interj,
-      "CD" => :num,
-      "MD" => :modal,
-      "." => :punct,
-      "," => :punct,
-      ":" => :punct,
-      "(" => :punct,
-      ")" => :punct,
-      "``" => :punct,
-      "''" => :punct
-    }
-
     defp label_to_atom(label) when is_binary(label) do
-      match_label_prefix(label) || Map.get(@label_exact_rules, label) ||
-        safe_label_atom(label)
+      Map.get(@labels, label) || match_label_prefix(label) || safe_label_atom(label)
     end
 
     # Never mint a new atom from a model-supplied label. An unrecognised
@@ -236,7 +290,7 @@ defmodule Text.POS do
     end
 
     defp match_label_prefix(label) do
-      Enum.find_value(@label_prefix_rules, fn {prefix, atom} ->
+      Enum.find_value(@label_prefixes, fn {prefix, atom} ->
         if String.starts_with?(label, prefix) do
           atom
         end
@@ -250,8 +304,8 @@ defmodule Text.POS do
 
       Add to your mix.exs:
 
-          {:bumblebee, "~> 0.6"},
-          {:exla, "~> 0.9"}
+          {:bumblebee, "~> 0.8"},
+          {:exla, "~> 1.0"}
 
       Then run `mix deps.get`.
       """

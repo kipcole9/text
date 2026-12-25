@@ -7,8 +7,10 @@ defmodule Text.Phonetic.NYSIIS do
   matching. Compared to Soundex it:
 
   * keeps **letters** rather than digits, so the codes are pronounceable;
+
   * is more discriminating in practice (`Roberts` and `Doberts` get
     different codes);
+
   * handles common English-name patterns natively (`MAC` → `MCC`,
     `KN` → `NN`, `PH`/`PF` → `FF`, `SCH` → `SSS`, etc.).
 

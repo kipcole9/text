@@ -64,6 +64,10 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
   * `{:error, reason}` if the input is truncated or malformed (e.g. an
     unterminated word string, an out-of-range entry type byte).
 
+  ### Example
+
+      iex> {:error, _reason} = Text.Language.Classifier.Fasttext.Dictionary.decode(<<1, 2>>)
+
   """
   @spec decode(binary()) :: {:ok, t(), binary()} | {:error, term()}
   def decode(<<
@@ -123,6 +127,13 @@ defmodule Text.Language.Classifier.Fasttext.Dictionary do
 
   * A list of `nlabels` strings, or `[]` when `dictionary` is not a
     `t:t/0`.
+
+  ### Example
+
+      iex> alias Text.Language.Classifier.Fasttext.{Dictionary, Entry}
+      iex> entry = %Entry{word: "__label__fr", type: :label, count: 1}
+      iex> Dictionary.labels(%Dictionary{entries: [entry]})
+      ["fr"]
 
   """
   @spec labels(t()) :: [String.t()]

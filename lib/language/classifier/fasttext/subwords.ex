@@ -174,6 +174,27 @@ defmodule Text.Language.Classifier.Fasttext.Subwords do
   Exposed for differential testing; production code should call
   `compute_indices/3`.
 
+  ### Arguments
+
+  * `id` is the hash bucket of a subword.
+
+  * `nwords` is the number of words in the dictionary.
+
+  * `pruneidx_size` is the size of the prune index: `-1` for a model
+    that is not pruned, `0` for one whose subwords are all pruned.
+
+  * `pruneidx` is the prune index, a map of bucket to row.
+
+  ### Returns
+
+  * `[row]`, or `[]` when the subword is pruned or an argument is not
+    valid.
+
+  ### Example
+
+      iex> Text.Language.Classifier.Fasttext.Subwords.push_hash(5, 100, -1, %{})
+      [105]
+
   """
   @spec push_hash(integer(), non_neg_integer(), integer(), %{integer() => integer()}) ::
           [non_neg_integer()]

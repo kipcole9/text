@@ -22,10 +22,14 @@ defmodule Text.Lemma do
   demand via `Text.Data`. Available upstream:
 
   * Western European: `de`, `es`, `fr`, `it`, `pt`, `ca`, `gl`, `ast`
+
   * Northern European: `sv`, `et`
+
   * Central / Eastern European: `cs`, `sk`, `sl`, `bg`, `ro`, `ru`,
     `uk`, `hu`
+
   * Celtic: `ga`, `gd`, `cy`, `gv`
+
   * Other: `fa`
 
   No `nl` (Dutch) file exists upstream — register a third-party
@@ -130,7 +134,7 @@ defmodule Text.Lemma do
     surrounding punctuation are preserved as-is. `""` when `text` is
     not a valid UTF-8 string.
 
-  ### Examples
+  ### Example
 
       iex> Text.Lemma.lemmatize_text("the cats are running")
       "the cat be run"
@@ -236,6 +240,30 @@ defmodule Text.Lemma do
     end
   end
 
+  @doc """
+  Loads a lemma dictionary for a language from a file.
+
+  The form of `load_language/1` that takes a path; see it for the
+  file format.
+
+  ### Arguments
+
+  * `language` is an atom, string, or `Localize.LanguageTag`.
+
+  * `tsv_path` is the path to a TSV file.
+
+  ### Returns
+
+  * As for `load_language/1`.
+
+  ### Example
+
+  ```elixir
+  Text.Lemma.load_language(:nl, "/path/to/lemmatization-nl.txt")
+  #=> :ok
+  ```
+
+  """
   @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok | {:error, Exception.t()}
   def load_language(language, tsv_path) do
     with {:ok, data} <- read_table(tsv_path),

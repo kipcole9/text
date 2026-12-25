@@ -42,6 +42,7 @@ defmodule Text.Word do
   punctuation tokens (`","`, `"."`, `"'"`, etc.) as their own words.
   Filter or rejoin those before frequency counting if you only want
   alphabetic tokens.
+
   """
 
   @typedoc "Enumerable types for word counting"

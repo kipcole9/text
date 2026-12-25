@@ -1,6 +1,12 @@
 defmodule Text.Language.Classifier.Fasttext.InferenceTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext.Inference, except: [predict: 3, predict_features: 3]
+
+  doctest Text.Language.Classifier.Fasttext.Inference,
+    only: [predict: 3, predict_features: 3],
+    tags: [:requires_lid_176]
+
   alias Text.Language.Classifier.Fasttext.{
     Args,
     Dictionary,

@@ -27,6 +27,7 @@ defmodule Text.WordCloud.Backends.TFIDF do
   Uses log-smoothed IDF with the standard `log(N / (1 + df))` form:
 
   * `N` = number of reference documents.
+
   * `df_t` = number of reference documents containing term `t`.
 
   Terms unseen in the reference get `IDF = log(N / 1) = log(N)`,

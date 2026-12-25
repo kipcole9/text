@@ -18,11 +18,14 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
   Given `n` labels:
 
   * Total nodes: `2n - 1` (numbered `0..2n-2`).
+
   * Leaves: `0..n-1`. Leaf `i` corresponds to label `i`. The label index
     matches the dictionary's label entry order (after fastText's count-desc
     sort).
+
   * Internal nodes: `n..2n-2`. Each internal node `m` has a learned vector
     stored in row `m - n` of the output matrix.
+
   * Root: `2n - 2`.
 
   ### Build algorithm
@@ -74,6 +77,7 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
   `Text.Language.Classifier.Fasttext.Inference` to score all leaves in
   a single fused EXLA kernel (one `take + multiply + sigmoid + log
   + sum`) instead of the original recursive BEAM-side DFS.
+
   """
   @type vectorised_paths :: %{
           paths: Nx.Tensor.t(),
@@ -303,6 +307,21 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
   @doc """
   Returns the root index (always `2 * osz - 2`), or `nil` when `tree`
   is not a `t:t/0`.
+
+  ### Arguments
+
+  * `tree` is a `t:t/0`, as built by `build/1`.
+
+  ### Returns
+
+  * The index of the root node, or `nil`.
+
+  ### Example
+
+      iex> tree = Text.Language.Classifier.Fasttext.HuffmanTree.build([3, 2, 1])
+      iex> Text.Language.Classifier.Fasttext.HuffmanTree.root(tree)
+      4
+
   """
   @spec root(t()) :: node_index() | nil
   def root(%__MODULE__{osz: osz}) when is_integer(osz) do
@@ -316,6 +335,24 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
   @doc """
   Returns the node at `index`, or `nil` when `tree` is not a `t:t/0` or
   `index` is not one of its node indices.
+
+  ### Arguments
+
+  * `tree` is a `t:t/0`, as built by `build/1`.
+
+  * `index` is the index of a node, from `0`.
+
+  ### Returns
+
+  * The node, a map with its `:left` and `:right` child indices, or
+    `nil`.
+
+  ### Example
+
+      iex> tree = Text.Language.Classifier.Fasttext.HuffmanTree.build([3, 2, 1])
+      iex> Text.Language.Classifier.Fasttext.HuffmanTree.node_at(tree, 9)
+      nil
+
   """
   @spec node_at(t(), node_index()) :: tree_node() | nil
   def node_at(%__MODULE__{nodes: nodes}, index) when is_integer(index) and index >= 0 do
@@ -333,6 +370,25 @@ defmodule Text.Language.Classifier.Fasttext.HuffmanTree do
   @doc """
   Returns whether the node at `index` is a leaf. `false` when there is
   no node at `index`.
+
+  ### Arguments
+
+  * `tree` is a `t:t/0`, as built by `build/1`.
+
+  * `index` is the index of a node, from `0`.
+
+  ### Returns
+
+  * `true` or `false`.
+
+  ### Examples
+
+      iex> tree = Text.Language.Classifier.Fasttext.HuffmanTree.build([3, 2, 1])
+      iex> Text.Language.Classifier.Fasttext.HuffmanTree.leaf?(tree, 0)
+      true
+      iex> Text.Language.Classifier.Fasttext.HuffmanTree.leaf?(tree, 4)
+      false
+
   """
   @spec leaf?(t(), node_index()) :: boolean()
   def leaf?(tree, index) do

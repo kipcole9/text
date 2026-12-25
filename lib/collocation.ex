@@ -48,7 +48,9 @@ defmodule Text.Collocation do
   ### Arguments
 
   * `input` is either:
+
     * a string (tokenised via the `:tokenizer` option), or
+
     * a pre-tokenised list of strings (treated as a single contiguous
       token stream).
 

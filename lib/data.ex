@@ -63,7 +63,7 @@ defmodule Text.Data do
   * The expanded path. The directory is not created until the first
     download writes to it.
 
-  ### Examples
+  ### Example
 
       iex> is_binary(Text.Data.data_dir())
       true
@@ -85,12 +85,22 @@ defmodule Text.Data do
 
   ### Returns
 
-  * A boolean. Defaults to `false` if the key is not set.
+  * A boolean. `false` when the key is not set, or `domain` is not an
+    atom.
+
+  ### Example
+
+      iex> Text.Data.auto_download?(:no_such_domain)
+      false
 
   """
   @spec auto_download?(atom()) :: boolean()
   def auto_download?(domain) when is_atom(domain) do
     Application.get_env(:text, :"auto_download_#{domain}_data", false)
+  end
+
+  def auto_download?(_domain) do
+    false
   end
 
   @doc """
@@ -131,8 +141,12 @@ defmodule Text.Data do
   @spec fetch(atom(), String.t(), keyword()) ::
           {:ok, String.t()} | {:error, Exception.t()}
   def fetch(domain, filename, options \\ [])
-      when is_atom(domain) and is_binary(filename) do
-    url = Keyword.get(options, :url)
+
+  def fetch(domain, filename, options) when is_atom(domain) and is_binary(filename) do
+    url =
+      options
+      |> Text.Options.keyword()
+      |> Text.Options.get(:url, nil, &Text.Options.string?/1)
 
     cached_path = cache_path(domain, filename)
     bundled_path = bundled_path(domain, filename)
@@ -152,10 +166,33 @@ defmodule Text.Data do
     end
   end
 
+  def fetch(_domain, _filename, _options) do
+    {:error,
+     ArgumentError.exception("Text.Data.fetch/3 takes an atom domain and a string filename")}
+  end
+
   @doc """
   Returns the cache path where a file would live (whether it does or not).
 
   Useful for tooling that wants to inspect or warm the cache.
+
+  ### Arguments
+
+  * `domain` is an atom naming the data category, such as
+    `:hyphenation`.
+
+  * `filename` is the name of the file.
+
+  ### Returns
+
+  * The path, as a string.
+
+  ### Example
+
+      iex> path = Text.Data.cache_path(:hyphenation, "hyph-ru.tex")
+      iex> String.ends_with?(path, "/hyphenation/hyph-ru.tex")
+      true
+
   """
   @spec cache_path(atom(), String.t()) :: String.t()
   def cache_path(domain, filename) do
@@ -164,18 +201,49 @@ defmodule Text.Data do
 
   @doc """
   Returns the bundled path where a file would live (whether it does or not).
+
+  ### Arguments
+
+  * `domain` is an atom naming the data category, such as
+    `:hyphenation`.
+
+  * `filename` is the name of the file.
+
+  ### Returns
+
+  * The path in this package's `priv` directory, as a string.
+
+  ### Example
+
+      iex> path = Text.Data.bundled_path(:hyphenation, "hyph-en-us.tex")
+      iex> File.exists?(path)
+      true
+
   """
   @spec bundled_path(atom(), String.t()) :: String.t()
   def bundled_path(domain, filename) do
-    Path.join([:code.priv_dir(:text), to_string(domain), filename])
+    Application.app_dir(:text, Path.join(["priv", to_string(domain), filename]))
   end
 
   defp download(url, dest_path) do
-    {:ok, _} = Application.ensure_all_started(:inets)
-    {:ok, _} = Application.ensure_all_started(:ssl)
+    result =
+      with {:ok, _started} <- Application.ensure_all_started([:inets, :ssl]),
+           :ok <- File.mkdir_p(Path.dirname(dest_path)) do
+        request_file(url, dest_path)
+      end
 
-    File.mkdir_p!(Path.dirname(dest_path))
+    download_result(result, url)
+  end
 
+  defp download_result({:error, reason}, url) when not is_exception(reason) do
+    {:error, %ArgumentError{message: "Download of #{url} failed: #{inspect(reason)}"}}
+  end
+
+  defp download_result(result, _url) do
+    result
+  end
+
+  defp request_file(url, dest_path) do
     request = {String.to_charlist(url), []}
 
     http_options = [
@@ -203,7 +271,7 @@ defmodule Text.Data do
 
       {:error, reason} ->
         _ = File.rm(dest_path)
-        {:error, %ArgumentError{message: "Download of #{url} failed: #{inspect(reason)}"}}
+        {:error, reason}
     end
   end
 

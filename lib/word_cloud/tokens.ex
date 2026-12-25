@@ -37,6 +37,7 @@ defmodule Text.WordCloud.Tokens do
   Accepts a binary or a list of binaries. List input is treated as a
   corpus of independent documents; sentences from later documents
   follow those of earlier ones in the output.
+
   """
   @spec prepare(term(), term()) :: prepared()
   def prepare(input, options) do
@@ -67,6 +68,7 @@ defmodule Text.WordCloud.Tokens do
   Returns a flat list of `{ngram_tokens, kind}` pairs ready for
   candidate counting; `kind` is `:word` for unigrams and `:phrase`
   for n>1.
+
   """
   @spec candidates([sentence_tokens()], pos_integer(), pos_integer()) ::
           [{[String.t()], :word | :phrase}]
@@ -86,6 +88,7 @@ defmodule Text.WordCloud.Tokens do
 
   Stable ordering: n-grams are returned in the order of their first
   appearance, with `count` being the total number of occurrences.
+
   """
   @spec count_candidates([{[String.t()], :word | :phrase}]) ::
           [{[String.t()], pos_integer(), :word | :phrase}]
@@ -110,6 +113,7 @@ defmodule Text.WordCloud.Tokens do
   @doc """
   The documents in `input`: `[input]` for a valid UTF-8 string, the
   valid strings of a list, and `[]` for anything else.
+
   """
   @spec documents(term()) :: [String.t()]
   def documents(input) when is_binary(input) do
@@ -129,6 +133,7 @@ defmodule Text.WordCloud.Tokens do
   shares validated: `:ngram_range` (defaulting to `ngram_default`),
   `:case_fold`, `:locale` and `:stopwords`. An invalid value takes the
   default; other options are kept as given.
+
   """
   @spec options(term(), {pos_integer(), pos_integer()}) :: keyword()
   def options(options, ngram_default) do
@@ -183,6 +188,7 @@ defmodule Text.WordCloud.Tokens do
   The well-formed term entries of `terms`: maps with a valid string
   `:term`, a `:weight` in `0..1`, and `:count` and `:kind` keys. `[]`
   for anything that is not a list; an improper list ends the walk.
+
   """
   @spec term_entries(term()) :: [map()]
   def term_entries([%{term: term, weight: weight, count: _, kind: _} = entry | rest])

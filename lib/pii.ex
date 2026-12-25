@@ -55,7 +55,7 @@ defmodule Text.PII do
     `:credit_card`), usable as the `:types` option to `detect/2` and
     `redact/2`.
 
-  ### Examples
+  ### Example
 
       iex> :email in Text.PII.types()
       true

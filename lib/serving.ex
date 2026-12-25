@@ -25,6 +25,7 @@ defmodule Text.Serving do
   the serving's output to return, `:tokenizers` maps a model to the
   repository its tokenizer is in when that is not the model's own, and
   `:build` makes the serving from the loaded model and tokenizer.
+
   """
   @type config :: %{
           owner: module(),

@@ -176,6 +176,15 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetector do
   instance, after running `detect/1` and seeing `:Hani`) and wants
   the variant separately. `detect/1` calls this internally.
 
+  ### Arguments
+
+  * `text` is a UTF-8 string.
+
+  ### Returns
+
+  * `:Hans`, `:Hant` or `:Hani`. `:Hani` when `text` has no Han
+    characters or is not a valid UTF-8 string.
+
   ### Examples
 
       iex> Text.Language.Classifier.Fasttext.ScriptDetector.han_variant("国学时来这")
@@ -226,7 +235,16 @@ defmodule Text.Language.Classifier.Fasttext.ScriptDetector do
   Useful when a caller needs more than the dominant script — e.g. a
   mixed-script input may want a confidence ratio across scripts.
 
-  ### Examples
+  ### Arguments
+
+  * `text` is a UTF-8 string.
+
+  ### Returns
+
+  * A map of script to number of codepoints, or `%{}` when `text` is
+    not a valid UTF-8 string.
+
+  ### Example
 
       iex> Text.Language.Classifier.Fasttext.ScriptDetector.tally("Hello мир")
       %{Latn: 5, Cyrl: 3}

@@ -8,7 +8,7 @@ It runs entirely in the BEAM — no NIFs, no Python sidecar, no model server. Th
 
 The `lid.176.bin` model file is **not** part of the Hex package — every install fetches its own copy. Run once after adding `:text` to your dependencies:
 
-```sh
+```bash
 mix text.download_lid176
 ```
 
@@ -21,10 +21,8 @@ For production environments that want every external artefact present at boot, u
 The model is loaded once per VM and reused across every detection call:
 
 ```elixir
-{:ok, model} =
-  Text.Language.Classifier.Fasttext.ModelLoader.load(
-    Path.join(:code.priv_dir(:text), "lid_176/lid.176.bin")
-  )
+path = Application.app_dir(:text, "priv/lid_176/lid.176.bin")
+{:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(path)
 ```
 
 The result is a `Text.Language.Classifier.Fasttext.Model` struct holding the input matrix, output matrix, dictionary, and Huffman tree (if applicable) as `Nx` tensors. Loading takes a few seconds; a typical pattern is to load at application boot and stash the model in `:persistent_term` or a `GenServer` for the rest of the VM's lifetime.
@@ -34,13 +32,21 @@ The result is a `Text.Language.Classifier.Fasttext.Model` struct holding the inp
 `detect/3` returns a full `Detection` struct:
 
 ```elixir
-{:ok, det} = Text.Language.Classifier.Fasttext.detect("Bonjour le monde", model)
-
-det.language     #=> "fr"
-det.script       #=> :Latn
-det.confidence   #=> 0.984
-det.alternatives #=> [{"en", 0.0035}, {"it", 0.0024}, {"oc", 0.0009}, {"ca", 0.0006}]
-det.text         #=> "Bonjour le monde"
+iex> path = Application.app_dir(:text, "priv/lid_176/lid.176.bin")
+iex> {:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(path)
+iex> {:ok, detection} = Text.Language.Classifier.Fasttext.detect("Bonjour le monde", model)
+iex> detection.language
+"fr"
+iex> detection.script
+:Latn
+iex> Float.round(detection.confidence, 2)
+0.98
+iex> detection.alternatives
+...> |> Enum.map(&elem(&1, 0))
+...> |> Enum.take(2)
+["en", "it"]
+iex> detection.text
+"Bonjour le monde"
 ```
 
 The struct fields:
@@ -61,7 +67,7 @@ Common options:
 
 ```elixir
 case Text.Language.Classifier.Fasttext.detect(unknown_text, model, threshold: 0.5) do
-  {:ok, det} -> route_by_language(det.language)
+  {:ok, detection} -> route_by_language(detection.language)
   {:error, :no_predictions} -> ask_user_to_clarify()
 end
 ```
@@ -71,9 +77,14 @@ end
 When you only need the answer:
 
 ```elixir
-{:ok, "es"} = Text.Language.Classifier.Fasttext.classify("Hola, ¿cómo estás?", model)
-{:ok, "ru"} = Text.Language.Classifier.Fasttext.classify("Привет, мир!", model)
-{:ok, "ja"} = Text.Language.Classifier.Fasttext.classify("こんにちは世界", model)
+iex> path = Application.app_dir(:text, "priv/lid_176/lid.176.bin")
+iex> {:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(path)
+iex> Text.Language.Classifier.Fasttext.classify("Hola, ¿cómo estás?", model)
+{:ok, "es"}
+iex> Text.Language.Classifier.Fasttext.classify("Привет, мир!", model)
+{:ok, "ru"}
+iex> Text.Language.Classifier.Fasttext.classify("こんにちは世界", model)
+{:ok, "ja"}
 ```
 
 `classify/2` is a thin wrapper around `detect(text, model, k: 1)` that drops everything except the top language code. Useful for routing logic where you only care which bucket to send the text into.
@@ -83,23 +94,30 @@ When you only need the answer:
 `detect/3` returns a bare language code; downstream localisation systems usually want a full locale string like `zh-Hans-CN` or `fr-FR`. `to_locale/2` runs the detection through CLDR's likely-subtags algorithm to fill in the missing pieces:
 
 ```elixir
-{:ok, det} = Text.Language.Classifier.Fasttext.detect("你好世界，这是简体中文。", model)
-{:ok, "zh-Hans-CN"} = Text.Language.Classifier.Fasttext.to_locale(det)
-
-{:ok, det} = Text.Language.Classifier.Fasttext.detect("你好世界，這是繁體中文。", model)
-{:ok, "zh-Hant-TW"} = Text.Language.Classifier.Fasttext.to_locale(det)
+iex> path = Application.app_dir(:text, "priv/lid_176/lid.176.bin")
+iex> {:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(path)
+iex> {:ok, detection} = Text.Language.Classifier.Fasttext.detect("你好世界，这是简体中文。", model)
+iex> Text.Language.Classifier.Fasttext.to_locale(detection)
+{:ok, "zh-Hans-CN"}
+iex> {:ok, detection} = Text.Language.Classifier.Fasttext.detect("你好世界，這是繁體中文。", model)
+iex> Text.Language.Classifier.Fasttext.to_locale(detection)
+{:ok, "zh-Hant-TW"}
 ```
 
 When the optional [`localize`](https://hex.pm/packages/localize) dependency is loaded, this calls into CLDR's actual likely-subtags table. Without it, a built-in fallback table covers ~60 of the most common languages. Add `:localize` for production-grade locale resolution:
 
 ```elixir
-{:localize, "~> 0.23", optional: true}
+{:localize, "~> 1.2"}
 ```
 
 Override the inferred region or script:
 
 ```elixir
-{:ok, "fr-Latn-CA"} = Text.Language.Classifier.Fasttext.to_locale(det, region: :CA)
+iex> path = Application.app_dir(:text, "priv/lid_176/lid.176.bin")
+iex> {:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(path)
+iex> {:ok, detection} = Text.Language.Classifier.Fasttext.detect("Bonjour le monde", model)
+iex> Text.Language.Classifier.Fasttext.to_locale(detection, region: :CA)
+{:ok, "fr-Latn-CA"}
 ```
 
 The region option is typically wired to an `Accept-Language` header or IP geolocation when available; otherwise the CLDR default for the language wins.
@@ -111,27 +129,30 @@ Many languages are written in more than one script (Serbian in Latin or Cyrillic
 For Chinese specifically, `ScriptDetector` runs a second-pass codepoint-frequency analysis against curated lists of distinguishing characters. If the input contains characters present only in Simplified (`国`, `电`, `时`) it returns `:Hans`; if it contains Traditional-only characters (`國`, `電`, `時`) it returns `:Hant`. Inputs containing only shared Han codepoints fall back to `:Hani`, and likely-subtags then resolves to `Hans-CN` (the mainland-China default).
 
 ```elixir
-{:ok, det} = Text.Language.Classifier.Fasttext.detect("国家电网", model)
-det.script  #=> :Hans
-
-{:ok, det} = Text.Language.Classifier.Fasttext.detect("國家電網", model)
-det.script  #=> :Hant
-
-{:ok, det} = Text.Language.Classifier.Fasttext.detect("人之初", model)
-det.script  #=> :Hani  (shared codepoints — could be either)
+iex> path = Application.app_dir(:text, "priv/lid_176/lid.176.bin")
+iex> {:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(path)
+iex> {:ok, detection} = Text.Language.Classifier.Fasttext.detect("国家电网", model)
+iex> detection.script
+:Hans
+iex> {:ok, detection} = Text.Language.Classifier.Fasttext.detect("國家電網", model)
+iex> detection.script
+:Hant
+iex> {:ok, detection} = Text.Language.Classifier.Fasttext.detect("人之初", model)
+iex> detection.script
+:Hani
 ```
 
 ## Confidence calibration
 
-fastText's confidence scores are well-calibrated for *long* inputs (a sentence or more) but inflate aggressively on very short inputs. Common patterns:
+fastText's confidence scores are reliable for a sentence or more, but not for very short inputs:
 
-* **Short noun phrases** ("Hello world") often produce confidence > 0.95 — usually correct, but sometimes overconfident on names that look multilingual.
+* **Short phrases** — "Hello world" is classified as English with a confidence of only 0.17, while "Bonjour le monde" gets 0.98. A `:threshold` of `0.5` rejects the first.
 
-* **Mixed-language text** ("Click the button to login") usually classifies as the dominant language with moderate confidence; check `:alternatives` if the result looks suspicious.
+* **Mixed vocabulary** — "Click the button to login" is classified as English with a confidence of 0.53. Check `:alternatives` when the result matters.
 
-* **Code-mixed or transliterated text** ("kaisi ho?" written in Latin script for Hindi) often classifies as the script's default language (`:en`) rather than the intended one. Consider a higher `:threshold` and a fallback path for ambiguous cases.
+* **Transliterated text** — "kaisi ho?", Hindi written in Latin script, is classified as Finnish with a confidence of 0.95. A threshold does not catch this, so do not rely on the result for text in a script its language is not usually written in.
 
-For robust routing, look at the gap between top-1 and top-2 confidences in `:alternatives`. A small gap (< 0.1) signals genuine ambiguity even when the top score is high.
+For robust routing, look at the gap between top-1 and top-2 confidences in `:alternatives`. A small gap (under 0.1) signals ambiguity.
 
 ## Performance
 
@@ -166,26 +187,22 @@ Use `model.dictionary.nlabels` (which equals 176) and `model.labels` (a list of 
 A typical production wiring:
 
 ```elixir
-# At app boot, in your Application.start/2:
+# At application start, in your Application.start/2:
 def start(_type, _args) do
-  {:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(
-    Path.join(:code.priv_dir(:text), "lid_176/lid.176.bin")
-  )
+  path = Application.app_dir(:text, "priv/lid_176/lid.176.bin")
+  {:ok, model} = Text.Language.Classifier.Fasttext.ModelLoader.load(path)
   :persistent_term.put(MyApp.LidModel, model)
-  Supervisor.start_link(children, opts)
+
+  Supervisor.start_link(children(), strategy: :one_for_one)
 end
 
-# At call site:
+# At the call site:
 def detect_language(text) do
   model = :persistent_term.get(MyApp.LidModel)
 
-  case Text.Language.Classifier.Fasttext.detect(text, model, threshold: 0.5) do
-    {:ok, det} ->
-      {:ok, locale} = Text.Language.Classifier.Fasttext.to_locale(det)
-      {:ok, det.language, locale}
-
-    {:error, :no_predictions} ->
-      {:error, :ambiguous}
+  with {:ok, detection} <- Text.Language.Classifier.Fasttext.detect(text, model, threshold: 0.5),
+       {:ok, locale} <- Text.Language.Classifier.Fasttext.to_locale(detection) do
+    {:ok, detection.language, locale}
   end
 end
 ```

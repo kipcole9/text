@@ -12,6 +12,7 @@ defmodule Text.Extract.Email do
 
   Returns a structured `%{}` record on success or `{:error, reason}` on
   rejection.
+
   """
 
   alias Text.Extract.{Link, Options, Script, Tld}

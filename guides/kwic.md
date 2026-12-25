@@ -2,35 +2,33 @@
 
 `Text.KWIC` finds every occurrence of a term in a text and returns each match with its surrounding context — the classic linguistic concordance view that lets you see at a glance *how* a word is used across a document, not just *whether* it appears.
 
-This is the tool to reach for when you've found that some word matters (via `Text.WordCloud`, a frequency count, or a search hit) and you now want to actually look at every place it shows up. A frequency cloud tells you `Earth` appears six times in the corpus; a concordance tells you the Earth gets demolished, that it was mostly harmless, that the dolphins knew it was coming, and that Trillian is from there.
+This is the tool to reach for when you've found that some word matters (via `Text.WordCloud`, a frequency count, or a search hit) and you now want to actually look at every place it shows up. A frequency cloud tells you `Earth` appears five times in the text below; a concordance tells you the Earth gets demolished, that it was mostly harmless, that the dolphins knew it was coming, and that Trillian is from there.
 
 ## Quick start
 
 ```elixir
-text = """
-The Earth was demolished to make way for a hyperspace bypass.
-Trillian, formerly known as Tricia McMillan of Earth, is a brilliant
-astrophysicist. The mice ran an experiment on the Earth. The dolphins
-left Earth knowing what was coming. Mostly harmless: that's what the
-revised Guide entry on Earth said.
-"""
-
-Text.KWIC.concordance(text, "Earth", context: 4)
-#=> [
-#=>   %Text.KWIC.Match{
-#=>     position: 1,
-#=>     left: ["The"],
-#=>     term: "Earth",
-#=>     right: ["was", "demolished", "to", "make"]
-#=>   },
-#=>   %Text.KWIC.Match{
-#=>     position: 14,
-#=>     left: ["as", "Tricia", "McMillan", "of"],
-#=>     term: "Earth",
-#=>     right: ["is", "a", "brilliant", "astrophysicist"]
-#=>   },
-#=>   ...
-#=> ]
+iex> text = """
+...> The Earth was demolished to make way for a hyperspace bypass.
+...> Trillian, formerly known as Tricia McMillan of Earth, is a brilliant
+...> astrophysicist. The mice ran an experiment on the Earth. The dolphins
+...> left Earth knowing what was coming. Mostly harmless: that's what the
+...> revised Guide entry on Earth said.
+...> """
+iex> [first, second | _rest] = Text.KWIC.concordance(text, "Earth", context: 4)
+iex> first
+%Text.KWIC.Match{
+  position: 1,
+  left: ["The"],
+  term: "Earth",
+  right: ["was", "demolished", "to", "make"]
+}
+iex> second
+%Text.KWIC.Match{
+  position: 18,
+  left: ["as", "Tricia", "McMillan", "of"],
+  term: "Earth",
+  right: ["is", "a", "brilliant", "astrophysicist"]
+}
 ```
 
 Each `Text.KWIC.Match` carries the full context: the matched token in its original casing, the tokens to its left and right, and its position in the document.
@@ -45,9 +43,9 @@ text
 
 #=>                            The | Earth | was demolished to make
 #=>          as Tricia McMillan of | Earth | is a brilliant astrophysicist
-#=>     mice ran an experiment on | Earth | The dolphins left Earth knowing
-#=>            The dolphins left | Earth | knowing what was coming
-#=>     the revised Guide entry on | Earth | said
+#=>           an experiment on the | Earth | The dolphins left Earth
+#=>        Earth The dolphins left | Earth | knowing what was coming
+#=>         revised Guide entry on | Earth | said
 ```
 
 The `:width` option pads the left context to a fixed width so the term column aligns cleanly across rows — the standard concordance presentation. Suddenly the *uses* of "Earth" pop out: it's an object of demolition, a place of origin, a subject of experiments, a thing-being-left, and a Guide entry.
@@ -56,7 +54,7 @@ The `:width` option pads the left context to a fixed width so the term column al
 
 ```elixir
 %Text.KWIC.Match{
-  position: 1,           # one-based token index in the input
+  position: 1,           # index of the token in the input, from 0
   left: ["The"],         # tokens preceding the match
   term: "Earth",         # the matched token, in its ORIGINAL casing
   right: ["was", "demolished", "to", "make"]
@@ -72,13 +70,13 @@ The `:width` option pads the left context to a fixed width so the term column al
 The `:context` option controls how many tokens of left/right context come back. Default `5`. Choose a value that fits your screen and your purpose:
 
 ```elixir
-Text.KWIC.concordance(text, "towel", context: 3)
-# Tight, easy to scan in a list:
-#=> [%Match{left: ["was", "given", "a"], term: "towel", right: ["—", "about", "the"]}]
-
-Text.KWIC.concordance(text, "towel", context: 12)
-# Wider, gives the full sentence-level context:
-#=> [%Match{left: [..., "Arthur", "was", "given", "a"], term: "towel", right: [...]}]
+iex> text = "Arthur was given a towel, about the most useful thing a hitchhiker can have."
+iex> [match] = Text.KWIC.concordance(text, "towel", context: 3)
+iex> {match.left, match.right}
+{["was", "given", "a"], ["about", "the", "most"]}
+iex> [match] = Text.KWIC.concordance(text, "towel", context: 12)
+iex> match.left
+["Arthur", "was", "given", "a"]
 ```
 
 Two common rules of thumb:
@@ -92,11 +90,11 @@ Two common rules of thumb:
 Searches are case-insensitive by default — `"earth"` matches `Earth` and `earth` both. Pass `case_sensitive: true` to require an exact match:
 
 ```elixir
-Text.KWIC.concordance(text, "Earth", case_sensitive: true)
-# Only the original-casing "Earth" tokens.
-
-Text.KWIC.concordance(text, "earth", case_sensitive: true)
-# Empty if the corpus only uses "Earth" (capitalised).
+iex> text = "The Earth moved. Down to earth."
+iex> length(Text.KWIC.concordance(text, "earth"))
+2
+iex> length(Text.KWIC.concordance(text, "earth", case_sensitive: true))
+1
 ```
 
 For literary or scholarly use case-sensitive search is sometimes important: distinguishing `God` from `god`, `Paris` (the place) from `paris` (the dispute), `Plant` from `plant`. For most engineering-style "find all uses" workflows, the case-insensitive default is what you want.
@@ -111,7 +109,8 @@ Text.KWIC.concordance(text, "earth",
   tokenizer: &Text.Segment.words(&1, punctuation: :keep)
 )
 
-# Locale-aware word breaks (CJK, Thai, etc.):
+# Locale-aware word breaks. Thai, Lao, Khmer, Burmese, Chinese and Japanese need a
+# dictionary: run `mix unicode.string.download.dictionaries` first.
 Text.KWIC.concordance(thai_text, "ประเทศ",
   tokenizer: &Text.Segment.words(&1, locale: "th")
 )
@@ -129,16 +128,14 @@ The tokenizer is a single-arity function `String.t() -> [String.t()]`. Whatever 
 `Text.KWIC.format/2` converts a single `Match` to a printable string:
 
 ```elixir
-match = hd(Text.KWIC.concordance(text, "demolished", context: 4))
-
-Text.KWIC.format(match)
-#=> "Earth was | demolished | to make way for a"
-
-Text.KWIC.format(match, separator: " >>> ")
-#=> "Earth was >>> demolished >>> to make way for a"
-
-Text.KWIC.format(match, width: 25)
-#=> "                Earth was | demolished | to make way for a"
+iex> text = "The Earth was demolished to make way for a hyperspace bypass."
+iex> [match] = Text.KWIC.concordance(text, "demolished", context: 4)
+iex> Text.KWIC.format(match)
+"The Earth was | demolished | to make way for"
+iex> Text.KWIC.format(match, separator: " >>> ")
+"The Earth was >>> demolished >>> to make way for"
+iex> Text.KWIC.format(match, width: 25)
+"            The Earth was | demolished | to make way for"
 ```
 
 The `:width` padding aligns the *right edge* of the left-context column. Pick a value at least as wide as your widest expected left-context to keep the term column fixed in position across rows — this is the visual cue that makes a concordance table actually scannable.

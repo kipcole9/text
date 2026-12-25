@@ -1,6 +1,8 @@
 defmodule Text.Language.Classifier.Fasttext.ScriptDetectorTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext.ScriptDetector
+
   alias Text.Language.Classifier.Fasttext.ScriptDetector
 
   describe "detect/1" do

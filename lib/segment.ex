@@ -257,7 +257,7 @@ defmodule Text.Segment do
   * A `Stream`, or `[]` when `text` is not a valid UTF-8 string or
     `:break` is missing or invalid.
 
-  ### Examples
+  ### Example
 
       iex> Text.Segment.stream("Hello world", break: :word)
       ...> |> Enum.to_list()

@@ -1,6 +1,8 @@
 defmodule Text.Language.Classifier.Fasttext.HashTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext.Hash
+
   import Bitwise
 
   alias Text.Language.Classifier.Fasttext.Hash

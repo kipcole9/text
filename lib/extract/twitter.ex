@@ -21,6 +21,7 @@ defmodule Text.Extract.Twitter do
     URL.
 
   Both behaviours match twitter-text's published conformance fixtures.
+
   """
 
   alias Text.Extract.Url

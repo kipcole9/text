@@ -146,8 +146,16 @@ defmodule Text.IR.Corpus do
   Useful when assembling a query vector for `Text.IR.bm25/4` or any
   scoring function that needs the same tokenisation as the corpus.
 
-  Returns `[]` when `corpus` is not a `t:t/0` or `query` is not a
-  valid UTF-8 string.
+  ### Arguments
+
+  * `corpus` is a `t:t/0`, as built by `new/2`.
+
+  * `query` is a UTF-8 string.
+
+  ### Returns
+
+  * A list of tokens, or `[]` when `corpus` is not a `t:t/0` or `query`
+    is not a valid UTF-8 string.
 
   ### Examples
 

@@ -190,8 +190,26 @@ defmodule Text.Language.Classifier.Fasttext do
   Resolves a `Detection` into a canonical CLDR locale string.
 
   Delegates to `Text.Language.Classifier.Fasttext.Locale.resolve/2`. See
-  that module for the resolution algorithm, the available options and
-  the errors.
+  that module for the resolution algorithm.
+
+  ### Arguments
+
+  * `detection` is a `Text.Language.Classifier.Fasttext.Detection`, as
+    returned by `detect/3`.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  The options of `Text.Language.Classifier.Fasttext.Locale.resolve/2`,
+  such as `:region`.
+
+  ### Returns
+
+  * `{:ok, locale}` where `locale` is a string such as `"es-Latn-MX"`.
+
+  * `{:error, reason}` as for
+    `Text.Language.Classifier.Fasttext.Locale.resolve/2`.
 
   ### Examples
 

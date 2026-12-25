@@ -1,6 +1,8 @@
 defmodule Text.Language.Classifier.Fasttext.TokenizerTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext.Tokenizer
+
   alias Text.Language.Classifier.Fasttext.Tokenizer
 
   describe "tokenize/1" do

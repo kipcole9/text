@@ -85,6 +85,7 @@ defmodule Text.Stopwords do
   @typedoc """
   Anything `Text.Language.normalize/1` accepts: an atom language tag, a
   BCP-47 string, or a `Localize.LanguageTag` struct.
+
   """
   @type language_input :: atom() | String.t() | struct()
 

@@ -313,7 +313,7 @@ defmodule Text.Emoji do
   * A non-negative integer count of the emoji found in `text`, or `0`
     when `text` is not a valid UTF-8 string.
 
-  ### Examples
+  ### Example
 
       iex> Text.Emoji.count("Hello 😀 world 🎉")
       2
@@ -366,7 +366,7 @@ defmodule Text.Emoji do
     double space where it stood. `""` is returned when `text` is not
     a valid UTF-8 string.
 
-  ### Examples
+  ### Example
 
       iex> Text.Emoji.strip("Hello 😀 world 🎉!")
       "Hello  world !"
@@ -455,7 +455,7 @@ defmodule Text.Emoji do
   * The text with short names replaced by emoji, or `""` when `text`
     is not a valid UTF-8 string.
 
-  ### Examples
+  ### Example
 
       iex> Text.Emoji.emojize("Hello :grinning_face: world")
       "Hello 😀 world"

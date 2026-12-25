@@ -50,6 +50,7 @@ defmodule Text.Language do
 
   When `:localize` is available, also includes `Localize.LanguageTag`
   structs.
+
   """
   @type input :: atom() | String.t() | struct()
 

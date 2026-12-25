@@ -1,6 +1,8 @@
 defmodule Text.Language.Classifier.FasttextTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext, tags: [:requires_lid_176]
+
   alias Text.Language.Classifier.Fasttext
   alias Text.Language.Classifier.Fasttext.{Detection, ModelLoader}
 

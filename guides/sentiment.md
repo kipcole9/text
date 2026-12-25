@@ -9,18 +9,14 @@ The right backend depends on your throughput, latency, and quality budget. The l
 ## Quick start
 
 ```elixir
-Text.Sentiment.analyze("I really love this product!")
-#=> %{
-#=>   label: :positive,
-#=>   compound: 0.6,
-#=>   sum: 3.0,
-#=>   tokens: 6,
-#=>   matched: 1,
-#=>   language: :en
-#=> }
+iex> result = Text.Sentiment.analyze("I really love this product!")
+iex> {result.label, result.language, result.tokens, result.matched}
+{:positive, :en, 5, 1}
+iex> Float.round(result.compound, 2)
+0.71
 
-Text.Sentiment.label("Don't talk to me about life.")
-#=> :negative
+iex> Text.Sentiment.label("What a miserable, terrible day.")
+:negative
 ```
 
 `analyze/2` returns the full result; `label/2` is a thin wrapper that returns just the label.
@@ -34,8 +30,9 @@ Text.Sentiment.label("Don't talk to me about life.")
 | `:sum` | Raw signed sum of token scores before normalisation (lexicon backend only). |
 | `:tokens` | Count of input tokens after splitting. |
 | `:matched` | Count of tokens that scored against the lexicon. |
-| `:language` | The language tag actually used (after fallback resolution). |
-| `:backend` | The module that produced the result (set by the Bumblebee backend; absent for lexicon). |
+| `:language` | The language tag used, after fallback; `:custom` with a `:lexicon` of your own. |
+| `:backend` | The module that produced the result. |
+| `:model` | The model that produced the result (Bumblebee backend only). |
 | `:scores` | Per-class probability map (Bumblebee backend only). |
 
 The `:compound` score is the value to map to UI elements (a polarity bar, a colour scale, a sort key); the `:label` is for human-readable display and downstream filtering.
@@ -47,18 +44,21 @@ The `:compound` score is the value to map to UI elements (a polarity bar, a colo
 `Text.Sentiment.Backends.Lexicon` scores tokens against a bundled per-language lexicon, applies VADER-style adjustments for negation (`"not good"` flips polarity) and intensifiers/diminishers (`"very good"` boosts, `"slightly good"` dampens), and normalises the sum to the compound `[-1, 1]` range.
 
 * **No model download.** No optional deps. Always available.
+
 * **Multilingual via lexicon swap.** Bundled AFINN lexicons cover ~100 languages — a hand-curated core (English, Danish, Finnish, French, Polish, Swedish, Turkish) plus machine-translated lexicons for the rest — alongside language-agnostic `:emoticon` and `:emoji` lexicons.
+
 * **Deterministic.** Same input always produces the same output.
+
 * **Fast.** ~10–100 µs per item on typical hardware.
 
 The bundled language tags — 104 in all, including `:emoji` and `:emoticon`:
 
 ```elixir
-length(Text.Sentiment.Lexicons.AFINN.available())
-#=> 104
+iex> length(Text.Sentiment.Lexicons.AFINN.available())
+104
 
-Enum.take(Text.Sentiment.Lexicons.AFINN.available(), 10)
-#=> [:af, :am, :ar, :az, :be, :bg, :bn, :bs, :ca, :ceb]
+iex> Enum.take(Text.Sentiment.Lexicons.AFINN.available(), 10)
+[:af, :am, :ar, :az, :be, :bg, :bn, :bs, :ca, :ceb]
 ```
 
 ### Bumblebee backend *(optional, neural)*
@@ -68,8 +68,8 @@ Enum.take(Text.Sentiment.Lexicons.AFINN.available(), 10)
 * **Requires `:bumblebee` and (recommended) `:exla`.** Add to your `mix.exs`:
 
   ```elixir
-  {:bumblebee, "~> 0.6", optional: true},
-  {:exla, "~> 0.9", optional: true}
+  {:bumblebee, "~> 0.8"},
+  {:exla, "~> 1.0"}
   ```
 
 * **First call is slow.** Cold start downloads ~1.1 GB of model weights and traces the inference graph. Subsequent calls hit an `Nx.Serving` cached in `Text.Cache` and run in single-digit milliseconds.
@@ -91,31 +91,32 @@ Text.Sentiment.analyze("This was a bad experience.",
 )
 ```
 
-The result shape is the same on both backends — the `:label` and `:compound` fields are always present, so call sites don't need to know which backend ran.
+The `:label` and `:compound` fields are present with both backends, so call sites don't need to know which backend ran.
 
 ## Languages
 
 The `:language` option controls which AFINN lexicon (or which language the neural model is told the input is in) is used. It accepts:
 
 * An atom: `:en`, `:fr`, `:pl`, …
+
 * A BCP-47 string: `"en"`, `"en-US"`, `"fr-CA"`.
+
 * A `Localize.LanguageTag` struct, when the optional `:localize` dependency is loaded.
 
 ```elixir
-Text.Sentiment.analyze("J'adore ce livre.", language: :fr).label
-#=> :positive
+iex> Text.Sentiment.label("J'adore ce livre.", language: :fr)
+:positive
 
-Text.Sentiment.analyze("Ten film jest okropny.", language: :pl).label
-#=> :negative
+iex> Text.Sentiment.label("Ten film jest okropny.", language: :pl)
+:negative
 ```
 
 If the requested language isn't bundled (for the lexicon backend), the result falls back to `:en`. Override with `:fallback_language`:
 
 ```elixir
-Text.Sentiment.analyze("Iporãiterei",
-  language: :gn,
-  fallback_language: :en  # Guaraní isn't bundled — fall back to English
-)
+iex> result = Text.Sentiment.analyze("Iporãiterei", language: :gn, fallback_language: :en)
+iex> {result.language, result.label}
+{:en, :neutral}
 ```
 
 The neural backend ignores `:language` for routing (XLM-RoBERTa is intrinsically multilingual) but still records the value in the result for round-tripping.
@@ -125,17 +126,10 @@ The neural backend ignores `:language` for routing (XLM-RoBERTa is intrinsically
 `Text.Sentiment.lexicon_for/2` builds composite lexicons. Common pattern: a base language plus the emoticon lexicon plus your own domain-specific overrides.
 
 ```elixir
-lexicon = Text.Sentiment.lexicon_for(:en,
-  with_emoticons: true,
-  overrides: %{
-    "lit" => 3,
-    "mid" => -1,
-    "based" => 4
-  }
-)
-
-Text.Sentiment.analyze("That was lit :-)", lexicon: lexicon).label
-#=> :positive
+iex> overrides = %{"lit" => 3, "mid" => -1, "based" => 4}
+iex> lexicon = Text.Sentiment.lexicon_for(:en, with_emoticons: true, overrides: overrides)
+iex> Text.Sentiment.label("That was lit :-)", lexicon: lexicon)
+:positive
 ```
 
 The `:lexicon` option overrides `:language`, so a custom lexicon is fully self-contained — you can mix words from multiple languages, slang, brand-charged terms, anything you want.
@@ -147,15 +141,17 @@ Score values are integers in `[-5, +5]` by AFINN convention but any number works
 The lexicon backend applies VADER-inspired adjustments based on tokens immediately preceding a scored term:
 
 * **Negators** flip the sign: `"not good"` → `-good`. Default English negators: `not`, `no`, `never`, `n't`-style contractions.
+
 * **Intensifiers** multiply: `"very good"` × 1.293. Default boosters: `very`, `extremely`, `absolutely`, …
+
 * **Diminishers** dampen: `"slightly good"` × 0.707. Default dampers: `slightly`, `barely`, `hardly`, …
 
 Override via options:
 
 ```elixir
-Text.Sentiment.analyze("Marvin was incredibly miserable.",
-  intensifiers: ["incredibly", "ridiculously", "unbelievably"]
-)
+iex> options = [intensifiers: ["incredibly", "ridiculously", "unbelievably"]]
+iex> Text.Sentiment.label("Marvin was incredibly miserable.", options)
+:negative
 ```
 
 All three options are forwarded through to `Text.Sentiment.Lexicon.score/3`. Use them to localise the modifiers when working with a non-English lexicon (the bundled AFINN lexicons cover content words but not modifier classes).
@@ -165,10 +161,10 @@ All three options are forwarded through to `Text.Sentiment.Lexicon.score/3`. Use
 By default, results map to a label using `compound >= 0.05` for positive and `compound <= -0.05` for negative, with everything else neutral. These VADER-derived defaults work well for most short-form text but can be too eager for longer documents (where small per-token signal accumulates and pushes neutral content into the polar buckets).
 
 ```elixir
-Text.Sentiment.analyze("Tea, Earl Grey, hot.",
-  positive_threshold: 0.2,
-  negative_threshold: -0.2
-)
+iex> Text.Sentiment.label("Tea, Earl Grey, hot.")
+:negative
+iex> Text.Sentiment.label("Tea, Earl Grey, hot.", positive_threshold: 0.3, negative_threshold: -0.3)
+:neutral
 ```
 
 For batch labelling pipelines it's often easier to skip the `:label` and bin the `:compound` score yourself with thresholds tuned to your domain.
@@ -180,10 +176,9 @@ For batch labelling pipelines it's often easier to skip the `:label` and bin the
 2. **Start a named `Nx.Serving` at boot** if you're using the Bumblebee backend at high QPS:
 
    ```elixir
-   {:ok, _} = Nx.Serving.start_link(
-     serving: Bumblebee.Text.text_classification(model_info, tokenizer, ...),
-     name: MyApp.SentimentServing
-   )
+   # model_info and tokenizer are loaded as in the POS and NER guide
+   serving = Bumblebee.Text.text_classification(model_info, tokenizer)
+   children = [{Nx.Serving, serving: serving, name: MyApp.SentimentServing}]
 
    Text.Sentiment.analyze(text, serving: MyApp.SentimentServing)
    ```

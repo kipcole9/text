@@ -65,7 +65,7 @@ jobs:
           - elixir: "1.19.7-otp-27"
             otp: "27.3.4.21"
           - elixir: "1.19.7-otp-28"
-            otp: "28.5.0.10"
+            otp: "28.5.0.11"
 
           # Elixir 1.20 — supports OTP 27-29. The OTP 29 entry doubles
           # as the lint job (format check + dialyzer) and matches the
@@ -73,9 +73,9 @@ jobs:
           - elixir: "1.20.5-otp-27"
             otp: "27.3.4.21"
           - elixir: "1.20.5-otp-28"
-            otp: "28.5.0.10"
+            otp: "28.5.0.11"
           - elixir: "1.20.5-otp-29"
-            otp: "29.2"
+            otp: "29.2.1"
             lint: true
 
           # Single "no optional deps" entry on the latest combo.
@@ -84,7 +84,7 @@ jobs:
           # compile and behave correctly when the optional packages
           # aren't present in the host application.
           - elixir: "1.20.5-otp-29"
-            otp: "29.2"
+            otp: "29.2.1"
             no_optional_deps: true
 
     steps:

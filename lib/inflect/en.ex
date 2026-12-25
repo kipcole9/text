@@ -270,6 +270,7 @@ defmodule Text.Inflect.En do
 
   """
 
+  @spec pluralize(String.t(), :modern | :classical) :: String.t()
   def pluralize(word, mode \\ :modern) do
     if Text.Options.string?(word) do
       pluralize_word(word, valid_mode(mode))
@@ -361,6 +362,7 @@ defmodule Text.Inflect.En do
       "knife"
 
   """
+  @spec singularize(String.t(), :modern | :classical) :: String.t()
   def singularize(word, mode \\ :modern) do
     if Text.Options.string?(word) do
       singularize_word(word, valid_mode(mode))
@@ -554,6 +556,7 @@ defmodule Text.Inflect.En do
       "platypus"
 
   """
+  @spec singularize_noun(String.t(), :modern | :classical) :: String.t()
   def singularize_noun(word, mode \\ :modern) do
     if Text.Options.string?(word) do
       singularize_noun_word(word, valid_mode(mode))
@@ -647,6 +650,7 @@ defmodule Text.Inflect.En do
       "platypuses"
 
   """
+  @spec pluralize_noun(String.t(), :modern | :classical) :: String.t()
   def pluralize_noun(word, mode \\ :modern) do
     if Text.Options.string?(word) do
       pluralize_noun_word(word, valid_mode(mode))
@@ -992,6 +996,7 @@ defmodule Text.Inflect.En do
       "catch"
 
   """
+  @spec pluralize_verb(String.t()) :: String.t()
   def pluralize_verb(word) do
     if Text.Options.string?(word) do
       pluralize_verb_word(word)
@@ -1125,6 +1130,7 @@ defmodule Text.Inflect.En do
       "Marys'"
 
   """
+  @spec pluralize_adjective(String.t()) :: String.t()
   def pluralize_adjective(word) do
     if Text.Options.string?(word) do
       pluralize_adjective_word(word)

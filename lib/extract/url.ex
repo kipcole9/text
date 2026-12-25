@@ -18,6 +18,7 @@ defmodule Text.Extract.Url do
     `:tld_mode`).
 
   Returns a `%{}` record on success or `{:error, reason}` on rejection.
+
   """
 
   alias Text.Extract.{Link, Options, Script, Tld, Twitter}

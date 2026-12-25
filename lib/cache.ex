@@ -69,8 +69,12 @@ defmodule Text.Cache do
 
   ### Arguments
 
-  * `options` is a keyword list. No options are defined; it is accepted
-    so `Text.Cache` can be listed as a child.
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  No options are defined; the argument is accepted so that `Text.Cache`
+  can be listed as a child.
 
   ### Returns
 
@@ -78,6 +82,13 @@ defmodule Text.Cache do
 
   * `{:error, reason}` as for `GenServer.start_link/3`, for example when
     the cache is already running.
+
+  ### Example
+
+  ```elixir
+  children = [Text.Cache]
+  Supervisor.start_link(children, strategy: :one_for_one)
+  ```
 
   """
   @spec start_link(keyword()) :: GenServer.on_start()

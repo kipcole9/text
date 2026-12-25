@@ -28,6 +28,26 @@ defmodule Text do
   @typedoc "A language as a BCP-47 string"
   @type language :: String.t()
 
+  @doc """
+  Returns the n-grams of `text` with the number of times each occurs.
+
+  ### Arguments
+
+  * `text` is a UTF-8 string.
+
+  * `n` is the length of the n-grams in characters.
+
+  ### Returns
+
+  * As for `Text.Ngram.ngram/2`.
+
+  ### Example
+
+      iex> Text.ngram("banana", 2) == Text.Ngram.ngram("banana", 2)
+      true
+
+  """
+  @spec ngram(String.t(), pos_integer()) :: map()
   defdelegate ngram(text, n), to: Text.Ngram
 
   @doc """

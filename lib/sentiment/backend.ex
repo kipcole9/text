@@ -59,11 +59,21 @@ defmodule Text.Sentiment.Backend do
   The resolution order is:
 
   1. The `:backend` keyword option, if present.
+
   2. The application config value at `Application.get_env(:text, :sentiment_backend)`.
+
   3. The default — `Text.Sentiment.Backends.Lexicon`.
 
   A `:backend` that is not a loaded module exporting `analyze/2` is
   ignored, as is an `options` that is not a keyword list.
+
+  ### Arguments
+
+  * `options` is a keyword list, from which only `:backend` is used.
+
+  ### Returns
+
+  * The backend module.
 
   ### Examples
 

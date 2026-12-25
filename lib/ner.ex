@@ -17,8 +17,11 @@ defmodule Text.NER do
   with the standard four-class CoNLL-2003 tag set:
 
   * `:per` — person
+
   * `:org` — organisation
+
   * `:loc` — location
+
   * `:misc` — miscellaneous
 
   Override with `:model` to use a language-specific or
@@ -253,8 +256,8 @@ defmodule Text.NER do
 
       Add to your mix.exs:
 
-          {:bumblebee, "~> 0.6"},
-          {:exla, "~> 0.9"}
+          {:bumblebee, "~> 0.8"},
+          {:exla, "~> 1.0"}
 
       Then run `mix deps.get`.
       """

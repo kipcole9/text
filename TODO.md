@@ -12,13 +12,19 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## In progress
 
-* [ ] **1.1.0 release review** — in progress: `color` 1.x allowed; the Dale-Chall, Spache and AFINN data cleaned; third-party licences collected in `LICENSE.md`. Left: `groups_for_modules`, the README house structure, and running the guide examples.
+* [ ] **1.1.0 release review** — the review is complete: version, README, guides, function docs, licences and dependencies. Left: the release itself.
 
 ## Blocked
 
 * [ ] **Remove the clang CI workaround** — `CXX: clang++` and `CFLAGS: -Wno-invalid-specialization` in `ci.yml` let `exla` 1.1.0 build on Linux, where no GCC accepts its XLA headers. Blocked on an `exla` release that allows `xla` 0.12 (merged on Nx `main` in 3be9b10); then update the lock and drop both lines from `ci.yml`.
 
 ## Deferred
+
+* [ ] **Quantized fastText models** — read `lid.176.ftz` (917 KB) as well as the full `lid.176.bin`. Deferred until the size of the full model is a problem for someone.
+
+* [ ] **Batched language identification** — run `Text.Language.Classifier.Fasttext` behind an `Nx.Serving` for high-volume use. Deferred until there is demand.
+
+* [ ] **CLDR-tailored segmentation** — locale-specific word and sentence rules. Deferred until the `unicode_set` regex engine supports them.
 
 ### Optional ML extensions (Bumblebee)
 

@@ -109,6 +109,13 @@ defmodule Text.Language.Classifier.Fasttext.Inference do
 
   * `nil` when `input_matrix` is not a two-dimensional tensor.
 
+  ### Example
+
+      iex> matrix = Nx.tensor([[1.0, 2.0], [3.0, 4.0]])
+      iex> hidden = Text.Language.Classifier.Fasttext.Inference.compute_hidden([0, 1], matrix)
+      iex> Nx.to_flat_list(hidden)
+      [2.0, 3.0]
+
   """
   @spec compute_hidden([non_neg_integer()], Nx.Tensor.t()) :: Nx.Tensor.t() | nil
   def compute_hidden(features, %Nx.Tensor{shape: {rows, dim}} = input_matrix) do

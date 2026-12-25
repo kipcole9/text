@@ -22,8 +22,11 @@ defmodule Text.Spell do
   dominate real typing errors:
 
   * Deletion (`hellp` → `help`).
+
   * Transposition (`recieve` → `receive`).
+
   * Replacement (`speel` → `spell`).
+
   * Insertion (`spel` → `spell`).
 
   Distance-2 edits are the same operations applied twice. They
@@ -195,7 +198,7 @@ defmodule Text.Spell do
     the input. `[]` when `word` is longer than #{@max_word_length}
     graphemes or is not a valid UTF-8 string.
 
-  ### Examples
+  ### Example
 
       iex> "spel"
       ...> |> Text.Spell.edits1()

@@ -48,9 +48,13 @@ defmodule Text.WordFreq do
   `log10(count_per_billion) = log10(frequency) + 9`. Useful values:
 
   * 7+ — extremely common (`the`, `of`, `and`).
+
   * 5-6 — common conversational vocabulary.
+
   * 3-4 — recognisable, less frequent.
+
   * 1-2 — rare or technical.
+
   * 0   — not in the corpus at all.
 
   """
@@ -286,7 +290,7 @@ defmodule Text.WordFreq do
   * The number of distinct words in the loaded frequency table, or
     `0` for a language with no table.
 
-  ### Examples
+  ### Example
 
       iex> Text.WordFreq.vocabulary_size() > 1000
       true
@@ -374,6 +378,30 @@ defmodule Text.WordFreq do
     end
   end
 
+  @doc """
+  Loads a word-frequency table for a language from a file.
+
+  The form of `load_language/1` that takes a path; see it for the
+  file format.
+
+  ### Arguments
+
+  * `language` is an atom, string, or `Localize.LanguageTag`.
+
+  * `tsv_path` is the path to a TSV file.
+
+  ### Returns
+
+  * As for `load_language/1`.
+
+  ### Example
+
+  ```elixir
+  Text.WordFreq.load_language(:nl, "/path/to/nl.tsv")
+  #=> :ok
+  ```
+
+  """
   @spec load_language(atom() | String.t() | struct(), Path.t()) :: :ok | {:error, Exception.t()}
   def load_language(language, tsv_path) do
     with {:ok, data} <- read_table(tsv_path),

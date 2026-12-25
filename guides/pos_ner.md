@@ -14,9 +14,9 @@ Both modules require the optional `:bumblebee` dependency, plus the recommended 
 # mix.exs
 defp deps do
   [
-    {:text, "~> 1.0"},
-    {:bumblebee, "~> 0.6", optional: true},
-    {:exla, "~> 0.9", optional: true}
+    {:text, "~> 1.1"},
+    {:bumblebee, "~> 0.8"},
+    {:exla, "~> 1.0"}
   ]
 end
 ```
@@ -33,7 +33,7 @@ Without `:exla` the modules still work (Nx falls back to the BinaryBackend), but
 
 Pre-download model weights at deploy time:
 
-```sh
+```bash
 mix text.download_models --pos --ner
 ```
 
@@ -41,47 +41,55 @@ The Bumblebee artefacts land in `~/.cache/bumblebee/` (override with `BUMBLEBEE_
 
 ## Part-of-speech tagging
 
-`Text.POS.tag/2` returns one `{token, tag, score}` triple per word:
+`Text.POS.tag/2` returns one `{token, tag, score}` triple per word. The scores are left out here:
 
 ```elixir
-Text.POS.tag("Arthur Dent quickly grabbed his towel before the demolition began.")
-#=> [
-#=>   {"Arthur", :noun, 0.99},
-#=>   {"Dent", :noun, 0.99},
-#=>   {"quickly", :adv, 0.99},
-#=>   {"grabbed", :verb, 0.99},
-#=>   {"his", :pron, 0.99},
-#=>   {"towel", :noun, 0.99},
-#=>   {"before", :prep, 0.99},
-#=>   {"the", :det, 0.99},
-#=>   {"demolition", :noun, 0.99},
-#=>   {"began", :verb, 0.99},
-#=>   {".", :punct, 0.99}
-#=> ]
+iex> "Arthur Dent quickly grabbed his towel before the demolition began."
+...> |> Text.POS.tag()
+...> |> Enum.map(fn {token, tag, _score} -> {token, tag} end)
+[
+  {"Arthur", :noun},
+  {"Dent", :noun},
+  {"quickly", :adv},
+  {"grabbed", :verb},
+  {"his", :pron},
+  {"towel", :noun},
+  {"before", :conj},
+  {"the", :det},
+  {"demolition", :noun},
+  {"began", :verb},
+  {".", :punct}
+]
 ```
 
-The `score` is the model's confidence in the assigned tag. Values consistently above 0.9 for content words; lower scores cluster around homographs and rare or borrowed terms.
+The `score` is the model's confidence in the assigned tag. Neighbouring words with the same tag share one score. Expect values above 0.9 for content words, and lower ones for homographs and rare or borrowed terms.
 
 ### Tag set
 
-The default model (`vblagoje/bert-english-uncased-finetuned-pos`) outputs Penn Treebank / OntoNotes tags (`NN`, `NNS`, `VB`, `VBD`, …). `Text.POS` collapses these into a coarser, more ergonomic atom set:
+The default model (`vblagoje/bert-english-uncased-finetuned-pos`) labels words with the Universal Dependencies tags; other English models use the Penn Treebank ones. `Text.POS` maps both to the same atoms:
 
-| Atom | Penn Treebank | Description |
+| Atom | Universal Dependencies | Penn Treebank |
 |---|---|---|
-| `:noun` | `NN`, `NNS`, `NNP`, `NNPS` | Common and proper nouns |
-| `:verb` | `VB`, `VBD`, `VBG`, `VBN`, `VBP`, `VBZ` | All verb forms |
-| `:adj` | `JJ`, `JJR`, `JJS` | Adjectives and comparatives |
-| `:adv` | `RB`, `RBR`, `RBS` | Adverbs |
-| `:pron` | `PRP`, `PRP$` | Pronouns and possessives |
-| `:det` | `DT`, `WDT`, `PDT` | Determiners |
-| `:prep` | `IN`, `TO` | Prepositions |
-| `:conj` | `CC` | Coordinating conjunctions |
-| `:interj` | `UH` | Interjections |
-| `:num` | `CD` | Cardinal numbers |
-| `:modal` | `MD` | Modal verbs |
-| `:punct` | `.`, `,`, `:`, parens, quotes | Punctuation |
+| `:noun` | `NOUN`, `PROPN` | `NN`, `NNS`, `NNP`, `NNPS` |
+| `:verb` | `VERB` | `VB`, `VBD`, `VBG`, `VBN`, `VBP`, `VBZ` |
+| `:aux` | `AUX` | none |
+| `:modal` | none | `MD` |
+| `:adj` | `ADJ` | `JJ`, `JJR`, `JJS` |
+| `:adv` | `ADV` | `RB`, `RBR`, `RBS`, `WRB` |
+| `:pron` | `PRON` | `PRP`, `PRP$`, `WP`, `WP$`, `EX` |
+| `:det` | `DET` | `DT`, `WDT`, `PDT` |
+| `:prep` | `ADP` | `IN`, `TO` |
+| `:conj` | `CCONJ`, `SCONJ` | `CC` |
+| `:num` | `NUM` | `CD` |
+| `:part` | `PART` | `RP`, `POS` |
+| `:interj` | `INTJ` | `UH` |
+| `:sym` | `SYM` | none |
+| `:punct` | `PUNCT` | `.`, `,`, `:`, parentheses, quotes |
+| `:unknown` | `X` | none |
 
-Callers needing the fine-grained Penn tag can pass `:serving` directly and reach into the underlying classification result, but that's rare — coarse tags are what most downstream filters actually want.
+A label in neither set becomes the atom of its lower-case name when that atom already exists, and `:unknown` otherwise.
+
+Callers needing the model's own labels can call `Nx.Serving.run/2` on a serving of their own, but that's rare — coarse tags are what most downstream filters actually want.
 
 ### Languages
 
@@ -91,26 +99,22 @@ The default POS model is English-only. For other languages, supply a `:model` op
 Text.POS.tag(french_text, model: "QCRI/bert-base-multilingual-cased-pos-english")
 ```
 
-The result shape is the same; only the underlying tag vocabulary changes (and the default coarse-mapping rules may not apply cleanly to non-Penn-Treebank-derived tag sets).
+The result shape is the same; a model with labels outside the two tag sets above gives tags of its own.
 
 ## Named-entity recognition
 
 `Text.NER.extract/2` returns a list of `Text.NER.Entity` structs:
 
 ```elixir
-Text.NER.extract("""
-Arthur Dent traveled with Ford Prefect to Magrathea, where Slartibartfast
-designed the fjords of Norway.
-""")
-
-#=> [
-#=>   %Text.NER.Entity{text: "Arthur Dent",       type: :per, start: 1,   end: 12,  score: 0.998},
-#=>   %Text.NER.Entity{text: "Ford Prefect",      type: :per, start: 27,  end: 39,  score: 0.997},
-#=>   %Text.NER.Entity{text: "Magrathea",         type: :loc, start: 43,  end: 52,  score: 0.992},
-#=>   %Text.NER.Entity{text: "Slartibartfast",    type: :per, start: 60,  end: 74,  score: 0.989},
-#=>   %Text.NER.Entity{text: "Norway",            type: :loc, start: 99,  end: 105, score: 0.999}
-#=> ]
+iex> text = "Arthur Dent traveled with Ford Prefect to Magrathea, near the fjords of Norway."
+iex> entities = Text.NER.extract(text)
+iex> Enum.map(entities, &{&1.text, &1.type, &1.start, &1.end})
+[{"Arthur Dent", :per, 0, 11}, {"Magrathea", :loc, 42, 51}, {"Norway", :loc, 72, 78}]
+iex> hd(entities).score > 0.9
+true
 ```
+
+The model misses Ford Prefect here: expect gaps with invented or unusual names.
 
 The `Entity` fields:
 
@@ -119,7 +123,7 @@ The `Entity` fields:
 | `:text` | The surface form of the entity as it appears in the input. |
 | `:type` | `:per` (person), `:org` (organization), `:loc` (location), or `:misc`. |
 | `:start` | Byte offset of the first character. |
-| `:end` | Byte offset *one past* the last character (so `String.slice(text, start, end - start)` round-trips). |
+| `:end` | Byte offset *one past* the last character (so `binary_part(text, start, end - start)` is the entity). |
 | `:score` | Model confidence in `[0.0, 1.0]`. |
 
 ### Languages
@@ -127,11 +131,9 @@ The `Entity` fields:
 The default NER model (`Davlan/bert-base-multilingual-cased-ner-hrl`) is **multilingual out of the box** — it covers ten high-resource languages: Arabic, German, English, Spanish, French, Italian, Latvian, Dutch, Portuguese, and Chinese. No `:language` routing is required; just pass any text in any of those languages.
 
 ```elixir
-Text.NER.extract("Angela Merkel besuchte Berlin im Juni.")
-#=> [
-#=>   %Text.NER.Entity{text: "Angela Merkel", type: :per, ...},
-#=>   %Text.NER.Entity{text: "Berlin",        type: :loc, ...}
-#=> ]
+iex> entities = Text.NER.extract("Angela Merkel besuchte Berlin im Juni.")
+iex> Enum.map(entities, &{&1.text, &1.type})
+[{"Angela Merkel", :per}, {"Berlin", :loc}]
 ```
 
 For coverage outside those ten, pass `:model` pointing at a language-specific NER checkpoint.
@@ -149,7 +151,9 @@ The model occasionally surfaces span guesses with confidence < 0.5 — usually u
 The first call to `tag/2` or `extract/2` does several expensive things in sequence:
 
 1. **Download the model.** ~440 MB (POS) or ~700 MB (NER) on first run.
+
 2. **Trace the inference graph.** Bumblebee walks the model architecture and produces an `Nx.Defn` graph.
+
 3. **Compile under EXLA.** XLA generates an optimised kernel for the target hardware.
 
 This is a 10–30 second cost depending on disk speed and EXLA initialisation. Once done, the compiled `Nx.Serving` is cached in `Text.Cache` keyed by the model id; subsequent calls in the same VM hit the cache and run in single-digit milliseconds.

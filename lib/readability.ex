@@ -6,14 +6,22 @@ defmodule Text.Readability do
   reading difficulty of a passage:
 
   * `flesch/2` — Flesch Reading Ease (higher = easier).
+
   * `flesch_kincaid/2` — Flesch-Kincaid Grade Level (US school grade).
+
   * `gunning_fog/2` — Gunning-Fog Index (years of education).
+
   * `smog/2` — SMOG Index (years of education; needs ~30 sentences).
+
   * `ari/2` — Automated Readability Index (US school grade).
+
   * `coleman_liau/2` — Coleman-Liau Index (US school grade).
+
   * `lix/2` — LIX (Läsbarhetsindex; language-agnostic-ish).
+
   * `dale_chall/2` — Dale-Chall (US school grade); uses the bundled
     ~3,000-word easy-words list.
+
   * `spache/2` — Spache (US school grade, K-3 readers); uses the
     bundled ~1,000-word easy-words list.
 
@@ -190,7 +198,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.flesch("The cat sat on the mat.")
       ...> |> Float.round(1)
@@ -236,7 +244,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.flesch_kincaid("The cat sat on the mat.")
       ...> |> Float.round(1)
@@ -284,7 +292,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.gunning_fog(
       ...>   "The complicated explanation confused everyone immediately."
@@ -332,7 +340,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.smog("The cat sat on the mat. The dog ran fast.")
       ...> |> is_float()
@@ -374,7 +382,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.ari("The cat sat on the mat.")
       ...> |> Float.round(1)
@@ -420,7 +428,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.coleman_liau("The cat sat on the mat.")
       ...> |> Float.round(1)
@@ -467,7 +475,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.lix("The cat sat on the mat.")
       ...> |> Float.round(1)
@@ -518,7 +526,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.dale_chall("The cat sat on the mat.")
       ...> |> is_float()
@@ -576,7 +584,7 @@ defmodule Text.Readability do
   `0.0` is also returned when `text_or_stats` is neither a valid UTF-8
   string nor a statistics map whose values are non-negative numbers.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.spache("The cat sat on the mat.")
       ...> |> is_float()
@@ -618,7 +626,7 @@ defmodule Text.Readability do
     `:spache`. Empty input, or a `text` that is not a valid UTF-8
     string, yields `0.0` for every metric.
 
-  ### Examples
+  ### Example
 
       iex> Text.Readability.metrics("The cat sat on the mat.")
       ...> |> Map.keys()

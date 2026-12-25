@@ -1,6 +1,8 @@
 defmodule Text.Extract.EscapeTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Extract.Escape
+
   alias Text.Extract.Escape
 
   describe "minimal/1 with a URL string" do

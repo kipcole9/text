@@ -25,6 +25,7 @@ defmodule Text.Extract.Tld do
   rule reproduce twitter-text's behaviour for every URL conformance
   fixture we've checked: the TLDs that twitter-text rejects (e.g.
   `.baz`, `.govedu`, `.comm`) are simply not in IANA either.
+
   """
 
   @priv_path Application.app_dir(:text, "priv/extract/tlds.txt")
@@ -75,6 +76,10 @@ defmodule Text.Extract.Tld do
   @doc """
   Returns the IANA TLD list as a `MapSet` of lowercased ASCII labels.
 
+  ### Returns
+
+  * A `MapSet` of strings.
+
   ### Examples
 
       iex> "com" in Text.Extract.Tld.iana()
@@ -92,7 +97,11 @@ defmodule Text.Extract.Tld do
   @doc """
   Returns the version header line from the bundled `tlds.txt`.
 
-  ### Examples
+  ### Returns
+
+  * The line, a string starting with `#`, or `nil` when the file has none.
+
+  ### Example
 
       iex> Text.Extract.Tld.version_line() =~ "Last Updated"
       true
@@ -159,6 +168,10 @@ defmodule Text.Extract.Tld do
   Useful for building regex alternations where longer TLDs must be
   tried first.
 
+  ### Returns
+
+  * A list of strings, the longest first.
+
   ### Examples
 
       iex> ascii = Text.Extract.Tld.ascii_sorted()
@@ -182,6 +195,10 @@ defmodule Text.Extract.Tld do
   to extend its bare-host regex with explicit alternatives for IDN
   TLDs.
 
+  ### Returns
+
+  * A list of strings.
+
   ### Examples
 
       iex> tlds = Text.Extract.Tld.idn_unicode()
@@ -200,7 +217,11 @@ defmodule Text.Extract.Tld do
   @doc """
   Returns the count of TLDs in the bundled IANA list.
 
-  ### Examples
+  ### Returns
+
+  * A positive integer.
+
+  ### Example
 
       iex> Text.Extract.Tld.count() > 1000
       true

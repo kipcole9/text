@@ -3,6 +3,10 @@ defmodule Text.Sentiment.Backends.BumblebeeTest do
   # backend reset between tests deterministic.
   use ExUnit.Case, async: false
 
+  if Code.ensure_loaded?(Bumblebee) do
+    doctest Text.Sentiment.Backends.Bumblebee
+  end
+
   alias Text.Sentiment
 
   describe "Backend.resolve/1 — routing" do

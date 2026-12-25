@@ -43,6 +43,7 @@ defmodule Text.Language.Classifier.Fasttext.Model do
   * For `:softmax` no extra state is needed; the field is `nil`.
 
   * `:ns` and `:ova` are not yet supported by the inference path.
+
   """
   @type loss_state :: HuffmanTree.t() | nil
 

@@ -1,6 +1,10 @@
 defmodule Text.WordCloud.Backends.KeyBERTTest do
   use ExUnit.Case, async: false
 
+  if Code.ensure_loaded?(Bumblebee) do
+    doctest Text.WordCloud.Backends.KeyBERT
+  end
+
   alias Text.WordCloud
   alias Text.WordCloud.Backends.KeyBERT
 

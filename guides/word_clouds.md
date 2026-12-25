@@ -11,14 +11,14 @@ The corpus deliberately has strong recurring entities (`Earth`, `Vogon`, `Arthur
 ```elixir
 text = """
 The Hitchhiker's Guide to the Galaxy is a wholly remarkable book.
-... (the full HHGTTG-themed corpus — see priv/scripts/gen_word_cloud_examples.exs)
+... (the full corpus is in priv/scripts/gen_word_cloud_examples.exs)
 """
 
 terms = Text.WordCloud.terms(text, language: :en)
 #=> [
-#=>   %{term: "earth", weight: 1.0, count: 6, kind: :word},
-#=>   %{term: "demolished", weight: 0.71, count: 4, kind: :word},
-#=>   %{term: "vogons", weight: 0.55, count: 2, kind: :word},
+#=>   %{term: "hitchhiker's guide", weight: 1.0, count: 1, kind: :phrase},
+#=>   %{term: "earth", weight: 0.62, count: 5, kind: :word},
+#=>   %{term: "mcmillan of earth", weight: 0.5, count: 1, kind: :phrase},
 #=>   ...
 #=> ]
 ```
@@ -45,7 +45,7 @@ The `:scoring` option picks how each candidate term gets its weight. The same in
 
 YAKE! (Campos et al. 2020) is unsupervised, statistical, multilingual by construction, and needs no reference corpus. It rewards terms that are **frequent, distinctive, and dispersed across the document** while penalising stopword-like context. This is the right default 90% of the time.
 
-The default render above (`basic.svg`) uses YAKE!. Top results: `earth` and `demolished` (the central plot point), with `hyperspace bypass`, `vogons`, and `arthur` close behind.
+The default render above (`basic.svg`) uses YAKE!. Top results: `hitchhiker's guide` and `earth`, with `earth was demolished`, `galaxy` and `heart of gold` close behind.
 
 ### `:frequency`
 
@@ -57,7 +57,7 @@ Text.WordCloud.terms(text, scoring: :frequency, language: :en)
 
 ![Frequency scoring](word_clouds_assets/scoring_frequency.svg)
 
-Notice how `earth` still dominates (it really is the most-mentioned noun in this corpus), but the longer-tail content words from YAKE — `improbability`, `triplicate`, `slartibartfast` — are absent because they only appear once each.
+`earth` is on top, as the most-mentioned noun in this corpus, and the phrases YAKE! finds, such as `heart of gold`, are gone, because the default here is single words.
 
 ### `:rake`
 
@@ -69,7 +69,7 @@ Text.WordCloud.terms(text, scoring: :rake, language: :en)
 
 ![RAKE scoring](word_clouds_assets/scoring_rake.svg)
 
-`hitchhiker's guide`, `restaurant`, `paranoid android`, `bugblatter beast` — RAKE is good at finding compound proper nouns. The trade-off: it tends to over-rank *rare* phrases composed of distinctive words, sometimes at the cost of important singletons.
+`ravenous bugblatter beast`, `total perspective vortex`, `vogon constructor ship` — RAKE is good at finding compound names. The trade-off: it tends to over-rank *rare* phrases composed of distinctive words, sometimes at the cost of important singletons.
 
 ### `:text_rank`
 
@@ -131,7 +131,7 @@ Text.WordCloud.terms(text, language: :en, ngram_range: {2, 3}, min_count: 1)
 
 ![Phrases only](word_clouds_assets/ngrams_phrases.svg)
 
-The phrases-only view emphasises compound entities — `hyperspace bypass`, `paranoid android`, `babel fish`, `heart of gold`, `pan-dimensional hyperintelligent beings` — which often carry more cultural weight than their constituent unigrams.
+The phrases-only view emphasises compound entities — `hitchhiker's guide`, `beast of traal`, `heart of gold`, `ford prefect`, `hyperspace bypass` — which often carry more cultural weight than their constituent unigrams.
 
 ### `:include`
 
@@ -151,7 +151,9 @@ Text.WordCloud.terms(text, language: :fr)            # bundled French list
 Override the default behaviour via `:stopwords`:
 
 * `:auto` *(default)* — bundled list for the resolved `:language`, or none if no list is available.
+
 * `:none` — no filtering at all.
+
 * a list, MapSet, or `{:extend, [extras]}` — explicit override.
 
 What happens without stopword filtering:
@@ -162,7 +164,7 @@ Text.WordCloud.terms(text, scoring: :frequency, language: :en, stopwords: :none)
 
 ![Stopwords disabled](word_clouds_assets/stopwords_off.svg)
 
-`the`, `to`, `of`, `a` swamp the cloud — exactly why stopwords are filtered by default.
+`the`, `a`, `and`, `of` swamp the cloud — exactly why stopwords are filtered by default.
 
 The same corpus with the bundled English list active:
 
@@ -176,7 +178,7 @@ Default `true`. When on, terms are lowercased before counting and rendering, so 
 
 ### `:stem`
 
-Default `false`. When `true`, candidate terms are bucketed by their Snowball stem, so morphological variants collapse into a single entry. Without it, the HHGTTG corpus's `demolish` / `demolished` / `demolishing` cluster shows up as three small entries:
+Default `false`. When `true`, candidate terms are bucketed by their Snowball stem, so morphological variants collapse into a single entry. Without it, `vogon` and `vogons` are separate entries in the HHGTTG corpus:
 
 ![Stemming off](word_clouds_assets/stemming_off.svg)
 
@@ -188,12 +190,14 @@ Text.WordCloud.terms(text, scoring: :frequency, language: :en, stem: true)
 
 ![Stemming on](word_clouds_assets/stemming_on.svg)
 
-`demolished` jumps up the rankings because the underlying concept now has 7 evidence points instead of being split three ways. Other recurring topics like `model` / `models` and `learn` / `learning` consolidate similarly.
+`vogons` rises from two occurrences to three, because it now includes `vogon`. The effect grows with the length of the text.
 
 **When to use it.** Stemming is most valuable for long-form prose in inflected languages (English, German, Romance, Slavic, Finnish, Turkish, Arabic — Snowball covers ~30). It's mostly off-by-default because:
 
 * **Short conversational text** rarely has enough morphological variation to benefit.
+
 * **Proper nouns** can occasionally get mangled (`Vogons` is fine but coverage isn't perfect).
+
 * **CJK languages** don't have inflection in the morphological sense.
 
 `:stem` requires the optional `:text_stemmer` dependency. Without it, passing `stem: true` raises with installation instructions. With it, `:stem` is ignored when neither `:language` nor `:stem_language` names a language the stemmer supports.
@@ -251,7 +255,7 @@ Text.WordCloud.Layout.layout(terms, rotations: :spiral)
 
 ![Spiral layout](word_clouds_assets/rotations_spiral.svg)
 
-Words sit *tangent* to the radial spoke (90° offset from `:radial`), so they flow around concentric arcs. Packs much more efficiently than `:radial` — typically 1.5×–2× the term count fits.
+Words sit *tangent* to the radial spoke (90° offset from `:radial`), so they flow around concentric arcs. Packs much more efficiently than `:radial` — on this corpus 62 terms fit an 800×800 canvas, against 47.
 
 Both `:radial` and `:spiral` clamp final rotations to `[-90°, 90°]` so words always read left-to-right rather than upside-down.
 
@@ -363,7 +367,7 @@ Putting `:radial` rotations, a tonal blue scale, generous padding, and a square 
 
 The full source for every example in this guide is in [`priv/scripts/gen_word_cloud_examples.exs`](https://github.com/kipcole9/text/blob/main/priv/scripts/gen_word_cloud_examples.exs). Re-run it any time the underlying algorithms or defaults shift to keep the rendered docs in sync:
 
-```sh
+```bash
 mix run priv/scripts/gen_word_cloud_examples.exs
 ```
 

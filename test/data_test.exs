@@ -66,4 +66,12 @@ defmodule Text.DataTest do
              |> Path.basename() == "bar.tsv"
     end
   end
+
+  test "arguments and options that are not valid are an error, not a raise" do
+    assert {:error, %ArgumentError{}} = Text.Data.fetch("hyphenation", "x")
+    assert {:error, %ArgumentError{}} = Text.Data.fetch(:hyphenation, nil)
+    assert {:error, %ArgumentError{}} = Text.Data.fetch(:hyphenation, "no-such-file", :x)
+    assert {:error, %ArgumentError{}} = Text.Data.fetch(:hyphenation, "no-such-file", url: 1)
+    refute Text.Data.auto_download?("hyphenation")
+  end
 end

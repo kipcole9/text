@@ -51,6 +51,7 @@ defmodule Text.Sentiment.Lexicons.AFINN do
 
   Use `available/0` to enumerate the tags loaded into the running
   build.
+
   """
 
   @priv_dir Path.join([__DIR__, "..", "..", "..", "priv", "sentiment"])
@@ -131,7 +132,14 @@ defmodule Text.Sentiment.Lexicons.AFINN do
   Returns the bundled AFINN lexicon for `tag` as a `%{token =>
   integer}` map.
 
-  Returns an empty map if `tag` is not in `available/0`.
+  ### Arguments
+
+  * `tag` is a language tag from `available/0`.
+
+  ### Returns
+
+  * A map of token to score, or `%{}` when `tag` is not in
+    `available/0`.
 
   ### Examples
 
@@ -163,6 +171,10 @@ defmodule Text.Sentiment.Lexicons.AFINN do
   The list always includes the synthetic `:emoticon` and `:emoji`
   lexicons.
 
+  ### Returns
+
+  * A list of atoms.
+
   ### Examples
 
       iex> :en in Text.Sentiment.Lexicons.AFINN.available()
@@ -182,8 +194,14 @@ defmodule Text.Sentiment.Lexicons.AFINN do
   used by `Text.Sentiment.Backends.Lexicon` to flip the polarity of
   the word immediately following a negator.
 
-  Falls back to a built-in English negator list when the tag has no
-  curated entry, or is not a tag.
+  ### Arguments
+
+  * `tag` is a language tag from `available/0`.
+
+  ### Returns
+
+  * A list of strings, the English ones when `tag` has no curated list
+    or is not a tag.
 
   ### Examples
 
@@ -203,6 +221,14 @@ defmodule Text.Sentiment.Lexicons.AFINN do
 
   @doc """
   Returns `true` if `tag` has a curated negator list.
+
+  ### Arguments
+
+  * `tag` is a language tag from `available/0`.
+
+  ### Returns
+
+  * `true` or `false`.
 
   ### Examples
 

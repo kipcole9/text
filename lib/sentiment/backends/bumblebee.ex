@@ -258,6 +258,11 @@ defmodule Text.Sentiment.Backends.Bumblebee do
 
     * `:ok`.
 
+    ### Example
+
+        iex> Text.Sentiment.Backends.Bumblebee.reset("no-such/model")
+        :ok
+
     """
     @spec reset(String.t() | :all) :: :ok
     def reset(model \\ @default_model) do
@@ -270,8 +275,8 @@ defmodule Text.Sentiment.Backends.Bumblebee do
 
       Add it to your mix.exs:
 
-          {:bumblebee, "~> 0.6"},
-          {:exla, "~> 0.9"}
+          {:bumblebee, "~> 0.8"},
+          {:exla, "~> 1.0"}
 
       Then run `mix deps.get`. See the Text.Sentiment.Backends.Bumblebee
       moduledoc for usage.

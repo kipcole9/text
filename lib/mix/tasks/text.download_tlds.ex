@@ -25,6 +25,7 @@ defmodule Mix.Tasks.Text.DownloadTlds do
 
   * `--diff` — print a unified diff between current and upstream
     without writing.
+
   """
 
   use Mix.Task

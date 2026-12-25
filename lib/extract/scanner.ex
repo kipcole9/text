@@ -30,6 +30,7 @@ defmodule Text.Extract.Scanner do
 
   `scan/1` returns a list of `{kind, {start_byte, length_bytes}}`
   candidates in source order. `kind` is `:url` or `:email`.
+
   """
 
   alias Text.Extract.Options

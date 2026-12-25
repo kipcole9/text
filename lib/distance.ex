@@ -598,7 +598,7 @@ defmodule Text.Distance do
   * A float in `[0.0, 1.0]`, or `nil`. Identical to the result of
     `jaccard/3` with the same arguments.
 
-  ### Examples
+  ### Example
 
       iex> Text.Distance.tanimoto("night", "nacht") == Text.Distance.jaccard("night", "nacht")
       true

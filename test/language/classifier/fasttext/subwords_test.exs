@@ -1,6 +1,8 @@
 defmodule Text.Language.Classifier.Fasttext.SubwordsTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext.Subwords
+
   alias Text.Language.Classifier.Fasttext.{Args, Dictionary, Subwords}
 
   describe "compute_ngrams/3 — basic shape" do

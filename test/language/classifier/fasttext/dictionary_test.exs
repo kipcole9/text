@@ -1,6 +1,8 @@
 defmodule Text.Language.Classifier.Fasttext.DictionaryTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext.Dictionary
+
   alias Text.Language.Classifier.Fasttext.Dictionary
 
   # A dictionary header for `size` entries, of which `nlabels` are

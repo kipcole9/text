@@ -1,6 +1,8 @@
 defmodule Text.Language.Classifier.Fasttext.LocaleTest do
   use ExUnit.Case, async: true
 
+  doctest Text.Language.Classifier.Fasttext.Locale
+
   alias Text.Language.Classifier.Fasttext.{Detection, Locale}
 
   defp detection(language, script, text \\ "irrelevant") do

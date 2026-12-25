@@ -80,6 +80,7 @@ defmodule Text.WordCloud.SVG do
   walks the palette in its natural order (typically light → dark);
   `:descending` reverses it (dark → light), the more common choice for
   reading clouds where higher-weighted = "darker".
+
   """
   @type palette_direction :: :ascending | :descending
 
