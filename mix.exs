@@ -132,7 +132,8 @@ defmodule Text.MixProject do
         Text.Hyphenation,
         Text.Segment,
         Text.Stopwords,
-        Text.Syllable
+        Text.Syllable,
+        Text.Wrap
       ],
       "Spelling and morphology": [Text.Inflect.En, Text.Lemma, Text.Spell, Text.WordFreq],
       "Comparison and phonetics": [Text.Distance, Text.Similarity, ~r/^Text\.Phonetic/],

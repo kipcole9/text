@@ -2,7 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.1.1] — Unreleased
+## [1.2.0] — Unreleased
+
+### Added
+
+* `Text.Wrap.wrap/2` and `lines/2` — wrap plain text to a width at the Unicode line breaks. Options include `:newlines`, `:overflow`, `:indent`, `:hanging_indent` and `:measure`.
 
 ### Fixed
 

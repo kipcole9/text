@@ -4,13 +4,15 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## Open
 
-* [ ] **`Text.Wrap`** — wrap plain text to a width, choosing breaks for the whole paragraph, with optional hyphenation. Needs a display-width function in `unicode_string`. Design in [plans/wrap.md](plans/wrap.md).
-
 * [ ] **`unicode_emoji` package** — extract a standalone hex package, like `unicode_string` and `unicode_set`, with the full CLDR emoji annotations: short names, keywords, presentation and component flags, ZWJ sequences and skin-tone modifiers. `Text.Emoji` then drops its hand-curated lookup and handles ZWJ sequences such as `👨‍👩‍👧‍👦` as one emoji rather than four.
 
 * [ ] **`Text.Summarize` similarity backends** — offer TF-IDF cosine as well as Jaccard, and static-embedding cosine when `Text.Embedding` is loaded.
 
 * [ ] **Lemma data as separate hex packages** — per-language `:text_lemma_<lang>` companion packages, so apps depend only on the languages they need. This is the long-term answer to the package size limit that keeps non-English dictionaries out of `text`.
+
+## In progress
+
+* [ ] **`Text.Wrap`** — wrap plain text to a width, choosing breaks for the whole paragraph, with optional hyphenation. Line-by-line filling has landed; whole-paragraph breaks and hyphenation are next, and the default measure counts characters until `unicode_string` has a display-width function. Design in [plans/wrap.md](plans/wrap.md).
 
 ## Blocked
 
