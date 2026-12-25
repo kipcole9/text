@@ -12,7 +12,7 @@ Work planned for `text`, toward closing the gap with the Python (NLTK / spaCy / 
 
 ## In progress
 
-* [ ] **`Text.Wrap`** — wrap plain text to a width, choosing breaks for the whole paragraph, with optional hyphenation. Whole-paragraph and line-by-line wrapping have landed; hyphenation is next, and the default measure counts characters until `unicode_string` has a display-width function. Design in [plans/wrap.md](plans/wrap.md).
+* [ ] **`Text.Wrap`** — wrap plain text to a width, choosing breaks for the whole paragraph, with optional hyphenation. Whole-paragraph wrapping and hyphenation have landed; a guide and the README are next, and the default measure counts characters until `unicode_string` has a display-width function. Design in [plans/wrap.md](plans/wrap.md).
 
 ## Blocked
 

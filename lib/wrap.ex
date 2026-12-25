@@ -29,9 +29,36 @@ defmodule Text.Wrap do
       ["Line breaking is the process", "of breaking a section of",
        "text into lines so that", "it fits."]
 
-  A paragraph with more than 250 words on a line is always wrapped as
-  `:greedy` does, since the time to choose the breaks grows with the words
-  on a line.
+  A paragraph with more than 250 places to break on a line is always
+  wrapped as `:greedy` does, since the time to choose the breaks grows with
+  their number.
+
+  ### Hyphenation
+
+  With `hyphenate: true` a word may be broken where `Text.Hyphenation`
+  allows it for the `:language`, and a hyphen is added there. When the
+  breaks are chosen for the whole paragraph a hyphen counts against a
+  line, and more so after another hyphenated line. A language without
+  patterns is wrapped without hyphenation.
+
+      iex> text =
+      ...>   "In a narrow column, hyphenation makes the lines of a " <>
+      ...>     "paragraph more even."
+      iex> Text.Wrap.lines(text, width: 17)
+      ["In a narrow", "column,", "hyphenation makes", "the lines of a",
+       "paragraph more", "even."]
+      iex> Text.Wrap.lines(text, width: 17, hyphenate: true)
+      ["In a narrow col-", "umn, hyphenation", "makes the lines",
+       "of a paragraph", "more even."]
+
+  Nothing is added inside a URL, an email address, a path or an
+  identifier: a run of text without spaces that has a character such as
+  `/`, `@` or `_` in it is left alone, as is a word with a digit or a full
+  stop inside it.
+
+  A soft hyphen (U+00AD) in the text is always a place to break, whether or
+  not `:hyphenate` is given, and becomes a hyphen when the line ends there.
+  A word that has one is not hyphenated anywhere else.
 
   ### Newlines
 
@@ -59,8 +86,21 @@ defmodule Text.Wrap do
 
   # A piece is the text between two places where a line may break: the
   # text itself, its width, the spaces after it and their width. The
-  # spaces are dropped when the line ends at the piece.
-  @typep piece :: {String.t(), number(), String.t(), number()}
+  # spaces are dropped when the line ends at the piece, and a hyphen is
+  # added if `:hyphen?` is true. `:after_hyphen?` is the `:hyphen?` of the
+  # piece before it.
+  @typep piece :: %{
+           text: String.t(),
+           width: number(),
+           spaces: String.t(),
+           spaces_width: number(),
+           hyphen?: boolean(),
+           after_hyphen?: boolean()
+         }
+
+  # A piece before it is measured: its text, the spaces after it and
+  # whether a line that ends there needs a hyphen.
+  @typep part :: {String.t(), String.t(), boolean()}
 
   # The best way to break the rest of a paragraph: its cost and the number
   # of pieces on each line.
@@ -76,15 +116,27 @@ defmodule Text.Wrap do
   # the width it leaves unused, so an empty line would cost 1000. The other
   # costs are on the same scale. A last line costs nothing for its unused
   # width, but `@short_last_line_cost` if it is one word in less than a
-  # quarter of the line. A line that is too wide costs more than any other.
+  # quarter of the line. A line that ends in an added hyphen costs
+  # `@hyphen_cost`, and `@repeated_hyphen_cost` more if the line before it
+  # does too. A line that is too wide costs more than any other.
   @unused_cost 1000
   @short_last_line_cost 120
+  @hyphen_cost 20
+  @repeated_hyphen_cost 40
   @too_wide_cost 100_000
 
   # The most pieces on a line for which the breaks of a whole paragraph are
   # chosen. Text with many characters of no width could otherwise make each
   # search as long as the paragraph.
   @most_pieces_on_line 250
+
+  @hyphen "-"
+  @soft_hyphen "\u00AD"
+
+  # A run of text without spaces that has one of these is not hyphenated:
+  # it is a URL, a path, an address, an identifier or code, or its author
+  # has marked where it breaks.
+  @not_hyphenated [@soft_hyphen | String.graphemes("/\\@_=#<>{}|~$%^+")]
 
   # The mandatory breaks of UAX #14 (classes BK, CR, LF and NL).
   @newlines ["\r\n", "\n", "\r", "\v", "\f", "\u0085", "\u2028", "\u2029"]
@@ -151,8 +203,12 @@ defmodule Text.Wrap do
     together, or `:greedy` to put as many words as fit on each line. The
     default is `:optimal`.
 
-  * `:language` is the language of the line breaking rules, as an atom, a
-    string or a `Localize.LanguageTag`. The default is `:en`.
+  * `:language` is the language of the line breaking rules and the
+    hyphenation patterns, as an atom, a string or a `Localize.LanguageTag`.
+    The default is `:en`.
+
+  * `:hyphenate` is `true` to break words where `Text.Hyphenation` allows
+    it, adding a hyphen. The default is `false`.
 
   * `:newlines` is `:preserve` to keep each newline in the text, or
     `:reflow` to join the lines of a paragraph and keep only blank lines.
@@ -229,21 +285,40 @@ defmodule Text.Wrap do
       |> Text.Options.get(:width, @default_width, &positive_number?/1)
       |> min(@greatest_width)
 
+    language = Text.Options.language(options)
     indent = indent(options, :indent)
     hanging_indent = indent(options, :hanging_indent)
+    first_width = width - measure(indent, measure)
+    other_width = width - measure(hanging_indent, measure)
+    {hyphen, hyphen_width} = hyphen(min(first_width, other_width), measure)
 
     %{
       measure: measure,
       width: width,
       algorithm: Text.Options.get(options, :algorithm, :optimal, [:optimal, :greedy]),
-      locale: Text.Language.to_locale_string(Text.Options.language(options)),
+      language: language,
+      locale: Text.Language.to_locale_string(language),
+      hyphenate: hyphen != "" and Text.Options.boolean(options, :hyphenate, false),
+      hyphen: hyphen,
+      hyphen_width: hyphen_width,
       newlines: Text.Options.get(options, :newlines, :preserve, [:preserve, :reflow]),
       overflow: Text.Options.get(options, :overflow, :allow, [:allow, :break]),
       indent: indent,
       hanging_indent: hanging_indent,
-      first_width: width - measure(indent, measure),
-      other_width: width - measure(hanging_indent, measure)
+      first_width: first_width,
+      other_width: other_width
     }
+  end
+
+  # Lines that have no room for a character and a hyphen get no hyphens.
+  defp hyphen(line_width, measure) do
+    width = measure(@hyphen, measure)
+
+    if width < line_width do
+      {@hyphen, width}
+    else
+      {"", 0}
+    end
   end
 
   defp indent(options, key) do
@@ -260,9 +335,20 @@ defmodule Text.Wrap do
     is_number(value) and value > 0
   end
 
-  # A caller's function that returns something other than a width is
-  # answered as the default measure would.
+  # Soft hyphens have no width, whatever the function would say. A
+  # caller's function that returns something other than a width is answered
+  # as the default measure would.
   defp measure(string, measure) do
+    string
+    |> String.replace(@soft_hyphen, "")
+    |> measure_visible(measure)
+  end
+
+  defp measure_visible("", _measure) do
+    0
+  end
+
+  defp measure_visible(string, measure) do
     width = measure.(string)
 
     if is_number(width) and width >= 0 do
@@ -316,7 +402,8 @@ defmodule Text.Wrap do
     {previous, _spaces} = split_trailing_spaces(previous)
     next = trim_leading_spaces(next)
 
-    if ends_ideographic?(previous) and starts_ideographic?(next) do
+    if String.ends_with?(previous, @soft_hyphen) or
+         (ends_ideographic?(previous) and starts_ideographic?(next)) do
       join_lines(rest, next, [previous | joined])
     else
       join_lines(rest, next, [" ", previous | joined])
@@ -380,16 +467,16 @@ defmodule Text.Wrap do
       [] ->
         [""]
 
-      [first | rest] = pieces ->
-        rest
-        |> fill([first], piece_width(first), settings.first_width, settings.other_width)
+      [_ | _] = pieces ->
+        pieces
+        |> fill(settings.first_width, settings.other_width, settings.hyphen_width)
         |> improve(pieces, settings)
         |> render(settings)
     end
   end
 
   # A paragraph that fits on one line has nothing to choose. No line of
-  # another choice can hold more pieces than two of the filled lines, so
+  # another choice can hold many more pieces than the filled lines, so
   # these also bound the time the choice takes.
   defp improve([_line] = lines, _pieces, _settings) do
     lines
@@ -407,14 +494,18 @@ defmodule Text.Wrap do
     end
   end
 
+  # ---- pieces -----------------------------------------------------------
+
   @spec pieces(String.t(), map()) :: [piece()]
   defp pieces(paragraph, settings) do
     paragraph
     |> Unicode.String.split(break: :line, locale: settings.locale)
     |> Enum.map(&split_trailing_spaces/1)
     |> attach_spaces("", [])
-    |> Enum.map(&measure_piece(&1, settings.measure))
+    |> hyphenate(settings)
+    |> Enum.map(&measure_part(&1, settings.measure))
     |> break_wide_pieces(settings)
+    |> link_hyphens(false)
   end
 
   # Every piece has text of its own: spaces on their own belong to the
@@ -436,16 +527,98 @@ defmodule Text.Wrap do
     Enum.reverse(pieces)
   end
 
-  defp measure_piece({text, ""}, measure) do
-    {text, measure(text, measure), "", 0}
+  # Marks the pieces that end in a soft hyphen and, with `:hyphenate`,
+  # splits the words at their hyphenation points.
+  @spec hyphenate([{String.t(), String.t()}], map()) :: [part()]
+  defp hyphenate(pieces, %{hyphenate: false}) do
+    Enum.map(pieces, &soft_hyphen_part/1)
   end
 
-  defp measure_piece({text, spaces}, measure) do
-    {text, measure(text, measure), spaces, measure(spaces, measure)}
+  defp hyphenate([], _settings) do
+    []
   end
 
-  defp piece_width({_text, width, _spaces, _spaces_width}) do
-    width
+  defp hyphenate(pieces, settings) do
+    {run, rest} = split_run(pieces, [])
+
+    if Enum.any?(run, fn {text, _spaces} -> String.contains?(text, @not_hyphenated) end) do
+      Enum.map(run, &soft_hyphen_part/1) ++ hyphenate(rest, settings)
+    else
+      Enum.flat_map(run, &hyphenate_piece(&1, settings.language)) ++ hyphenate(rest, settings)
+    end
+  end
+
+  # The pieces up to the first that has spaces after it, and the others.
+  defp split_run([{_text, ""} = piece | rest], run) do
+    split_run(rest, [piece | run])
+  end
+
+  defp split_run([piece | rest], run) do
+    {Enum.reverse(run, [piece]), rest}
+  end
+
+  defp split_run([], run) do
+    {Enum.reverse(run), []}
+  end
+
+  defp soft_hyphen_part({text, spaces}) do
+    {text, spaces, spaces == "" and String.ends_with?(text, @soft_hyphen)}
+  end
+
+  # The piece is one word of at least two letters with punctuation around
+  # it, or it is left as it is. The quantifiers are possessive so that a
+  # failed match takes linear time.
+  defp hyphenate_piece({text, spaces}, language) do
+    word =
+      ~r/^([^\p{L}\p{M}\p{N}]*+)(\p{L}(?:['’]?+[\p{L}\p{M}])++)([^\p{L}\p{M}\p{N}]*+)$/u
+
+    case Regex.run(word, text, capture: :all_but_first) do
+      [before, word, trailing] ->
+        points = Text.Hyphenation.points(word, language: language)
+        word_parts(word, points, before, trailing, spaces)
+
+      nil ->
+        [{text, spaces, false}]
+    end
+  end
+
+  defp word_parts(word, [], before, trailing, spaces) do
+    [{before <> word <> trailing, spaces, false}]
+  end
+
+  defp word_parts(word, points, before, trailing, spaces) do
+    word
+    |> graphemes()
+    |> split_at_points(points, 0)
+    |> add_punctuation(before, trailing, spaces)
+  end
+
+  defp split_at_points(graphemes, [point | points], position) do
+    {part, rest} = Enum.split(graphemes, point - position)
+    [Enum.join(part) | split_at_points(rest, points, point)]
+  end
+
+  defp split_at_points(graphemes, [], _position) do
+    [Enum.join(graphemes)]
+  end
+
+  defp add_punctuation([last], before, trailing, spaces) do
+    [{before <> last <> trailing, spaces, false}]
+  end
+
+  defp add_punctuation([part | parts], before, trailing, spaces) do
+    [{before <> part, "", true} | add_punctuation(parts, "", trailing, spaces)]
+  end
+
+  defp measure_part({text, spaces, hyphen?}, measure) do
+    %{
+      text: text,
+      width: measure(text, measure),
+      spaces: spaces,
+      spaces_width: measure(spaces, measure),
+      hyphen?: hyphen?,
+      after_hyphen?: false
+    }
   end
 
   defp break_wide_pieces(pieces, %{overflow: :allow}) do
@@ -455,60 +628,94 @@ defmodule Text.Wrap do
   # Broken to the narrower of the two line widths, so that each part fits
   # whichever line it falls on.
   defp break_wide_pieces(pieces, %{overflow: :break} = settings) do
-    limit = min(settings.first_width, settings.other_width)
-    Enum.flat_map(pieces, &break_wide_piece(&1, limit, settings.measure))
+    line_width = min(settings.first_width, settings.other_width)
+
+    Enum.flat_map(pieces, fn piece ->
+      limit = line_width - added_width(piece, settings.hyphen_width)
+      break_wide_piece(piece, limit, settings.measure)
+    end)
   end
 
-  defp break_wide_piece({_text, width, _spaces, _spaces_width} = piece, limit, _measure)
-       when width <= limit do
+  defp break_wide_piece(%{width: width} = piece, limit, _measure) when width <= limit do
     [piece]
   end
 
-  defp break_wide_piece({text, _width, spaces, spaces_width}, limit, measure) do
-    [first | rest] =
-      text
-      |> graphemes()
-      |> Enum.map(&{&1, measure(&1, measure), "", 0})
-
-    rest
-    |> fill([first], piece_width(first), limit, limit)
+  defp break_wide_piece(piece, limit, measure) do
+    piece.text
+    |> graphemes()
+    |> Enum.map(&measure_part({&1, "", false}, measure))
+    |> fill(limit, limit, 0)
     |> Enum.map(&join_pieces/1)
-    |> List.update_at(-1, &put_spaces(&1, spaces, spaces_width))
+    |> List.update_at(-1, fn last ->
+      %{last | spaces: piece.spaces, spaces_width: piece.spaces_width, hyphen?: piece.hyphen?}
+    end)
   end
 
-  defp join_pieces(pieces) do
-    text = Enum.map_join(pieces, &elem(&1, 0))
-    width = Enum.reduce(pieces, 0, &(piece_width(&1) + &2))
-    {text, width, "", 0}
+  defp join_pieces([first | _] = pieces) do
+    text = Enum.map_join(pieces, & &1.text)
+    width = Enum.reduce(pieces, 0, &(&1.width + &2))
+    %{first | text: text, width: width}
   end
 
-  defp put_spaces({text, width, _spaces, _spaces_width}, spaces, spaces_width) do
-    {text, width, spaces, spaces_width}
+  # The last piece of a paragraph has nothing after it to be joined to by
+  # a hyphen.
+  defp link_hyphens([last], after_hyphen?) do
+    [%{last | hyphen?: false, after_hyphen?: after_hyphen?}]
   end
 
-  # Puts as many pieces on each line as fit. `line` holds the pieces of
-  # the current line, last first, and `used` their width without the
-  # spaces after the last. The first line has a width of its own.
-  @spec fill([piece()], [piece(), ...], number(), number(), number()) :: [[piece(), ...]]
-  defp fill(
-         [piece | rest],
-         [{_text, _width, _spaces, spaces_width} | _] = line,
-         used,
-         limit,
-         other
-       ) do
-    width = used + spaces_width + piece_width(piece)
+  defp link_hyphens([piece | rest], after_hyphen?) do
+    [%{piece | after_hyphen?: after_hyphen?} | link_hyphens(rest, piece.hyphen?)]
+  end
 
-    if width <= limit do
-      fill(rest, [piece | line], width, limit, other)
-    else
-      [Enum.reverse(line) | fill(rest, [piece], piece_width(piece), other, other)]
+  defp link_hyphens([], _after_hyphen?) do
+    []
+  end
+
+  # The width of the hyphen a line that ends at the piece needs.
+  defp added_width(%{hyphen?: true}, hyphen_width) do
+    hyphen_width
+  end
+
+  defp added_width(%{hyphen?: false}, _hyphen_width) do
+    0
+  end
+
+  # ---- filling lines ----------------------------------------------------
+
+  # Puts as many pieces on each line as fit. The first line has a width of
+  # its own.
+  @spec fill([piece()], number(), number(), number()) :: [[piece(), ...]]
+  defp fill([], _limit, _other, _hyphen_width) do
+    []
+  end
+
+  defp fill(pieces, limit, other, hyphen_width) do
+    {line, rest} = Enum.split(pieces, count_fitting(pieces, 0, limit, hyphen_width, 0, 1))
+    [line | fill(rest, other, other, hyphen_width)]
+  end
+
+  # The most pieces a line can hold and end with room for the hyphen it
+  # needs, or 1 when not even the first piece fits.
+  defp count_fitting([piece | rest], used, limit, hyphen_width, count, fitting) do
+    used = used + piece.width
+
+    cond do
+      used > limit ->
+        fitting
+
+      used + added_width(piece, hyphen_width) > limit ->
+        count_fitting(rest, used + piece.spaces_width, limit, hyphen_width, count + 1, fitting)
+
+      true ->
+        count_fitting(rest, used + piece.spaces_width, limit, hyphen_width, count + 1, count + 1)
     end
   end
 
-  defp fill([], line, _used, _limit, _other) do
-    [Enum.reverse(line)]
+  defp count_fitting([], _used, _limit, _hyphen_width, _count, fitting) do
+    fitting
   end
+
+  # ---- choosing breaks --------------------------------------------------
 
   # Finds the breaks of least total cost. Working from the last piece to
   # the first, `ends` holds each piece from the current one on, with the
@@ -521,11 +728,10 @@ defmodule Text.Wrap do
       |> Enum.reverse()
       |> Enum.reduce({{0, []}, []}, fn piece, {solution, ends} ->
         ends = [{piece, solution} | ends]
-        {best_line(ends, settings.other_width, settings.width), ends}
+        {best_line(ends, settings.other_width, settings), ends}
       end)
 
-    {_cost, line_lengths} =
-      best_line([{first, solution} | ends], settings.first_width, settings.width)
+    {_cost, line_lengths} = best_line([{first, solution} | ends], settings.first_width, settings)
 
     split_lines(pieces, line_lengths)
   end
@@ -541,33 +747,48 @@ defmodule Text.Wrap do
 
   # The best solution whose first line starts at the first of `ends`. That
   # piece is on the line even when it is too wide for it.
-  @spec best_line([{piece(), solution()}, ...], number(), number()) :: solution()
-  defp best_line([{{_text, used, spaces, spaces_width}, {cost, lengths}} | ends], limit, width) do
-    best = {cost + line_cost(used, limit, width, lengths, true), [1 | lengths]}
-    best_line(ends, used + spaces_width, spaces == "", 1, best, limit, width)
+  @spec best_line([{piece(), solution()}, ...], number(), map()) :: solution()
+  defp best_line([{first, {cost, lengths}} | ends], limit, settings) do
+    line = %{
+      limit: limit,
+      width: settings.width,
+      hyphen_width: settings.hyphen_width,
+      after_hyphen?: first.after_hyphen?
+    }
+
+    cost = cost + line_cost(first, first.width, true, lengths, line)
+    one_word? = first.spaces == ""
+    best_line(ends, first.width + first.spaces_width, one_word?, 1, {cost, [1 | lengths]}, line)
   end
 
-  # `used` is the width of the line so far with its trailing spaces. Of
-  # two solutions with the same cost the one with the longer line wins, as
-  # it would when filling lines.
-  defp best_line([{piece, {cost, lengths}} | ends], used, one_word?, count, best, limit, width) do
-    {_text, piece_width, spaces, spaces_width} = piece
-    used = used + piece_width
+  # `used` is the width of the line so far with its trailing spaces. A
+  # line may go on past a piece that leaves no room for its hyphen.
+  defp best_line([{piece, {cost, lengths}} | ends], used, one_word?, count, best, line) do
+    used = used + piece.width
+    count = count + 1
 
-    if used <= limit do
-      cost = cost + line_cost(used, limit, width, lengths, one_word?)
-      best = cheaper(best, cost, [count + 1 | lengths])
-      one_word? = one_word? and spaces == ""
-      best_line(ends, used + spaces_width, one_word?, count + 1, best, limit, width)
+    if used <= line.limit do
+      best =
+        if used + added_width(piece, line.hyphen_width) <= line.limit do
+          cost = cost + line_cost(piece, used, one_word?, lengths, line)
+          cheaper(best, cost, [count | lengths])
+        else
+          best
+        end
+
+      one_word? = one_word? and piece.spaces == ""
+      best_line(ends, used + piece.spaces_width, one_word?, count, best, line)
     else
       best
     end
   end
 
-  defp best_line([], _used, _one_word?, _count, best, _limit, _width) do
+  defp best_line([], _used, _one_word?, _count, best, _line) do
     best
   end
 
+  # Of two solutions with the same cost the one with the longer line wins,
+  # as it would when filling lines.
   defp cheaper({best_cost, _lengths} = best, cost, _new_lengths) when best_cost < cost do
     best
   end
@@ -576,41 +797,68 @@ defmodule Text.Wrap do
     {cost, lengths}
   end
 
-  # Costs are multiplied by the square of the width rather than divided by
-  # it, so that they are exact when the widths are integers. A line with no
-  # lines after it is the last.
-  defp line_cost(used, limit, width, _lengths_after, _one_word?) when used > limit do
+  # The cost of a line that ends at the piece. Costs are multiplied by the
+  # square of the width rather than divided by it, so that they are exact
+  # when the widths are integers.
+  defp line_cost(piece, used, one_word?, lengths_after, line) do
+    used = used + added_width(piece, line.hyphen_width)
+
+    space_cost(used, one_word?, lengths_after, line) +
+      hyphen_cost(piece, line) * line.width * line.width
+  end
+
+  # A line with no lines after it is the last.
+  defp space_cost(used, _one_word?, _lengths_after, %{limit: limit, width: width})
+       when used > limit do
     @too_wide_cost * width * width + @unused_cost * width * (used - limit)
   end
 
-  defp line_cost(used, limit, width, [], true) when used * 4 < limit do
+  defp space_cost(used, true, [], %{limit: limit, width: width}) when used * 4 < limit do
     @short_last_line_cost * width * width
   end
 
-  defp line_cost(_used, _limit, _width, [], _one_word?) do
+  defp space_cost(_used, _one_word?, [], _line) do
     0
   end
 
-  defp line_cost(used, limit, _width, _lengths_after, _one_word?) do
+  defp space_cost(used, _one_word?, _lengths_after, %{limit: limit}) do
     @unused_cost * (limit - used) * (limit - used)
   end
 
+  defp hyphen_cost(%{hyphen?: false}, _line) do
+    0
+  end
+
+  defp hyphen_cost(%{hyphen?: true}, %{after_hyphen?: false}) do
+    @hyphen_cost
+  end
+
+  defp hyphen_cost(%{hyphen?: true}, %{after_hyphen?: true}) do
+    @hyphen_cost + @repeated_hyphen_cost
+  end
+
+  # ---- lines ------------------------------------------------------------
+
   defp render([first | rest], settings) do
     [
-      render_line(first, settings.indent)
-      | Enum.map(rest, &render_line(&1, settings.hanging_indent))
+      render_line(first, settings.indent, settings.hyphen)
+      | Enum.map(rest, &render_line(&1, settings.hanging_indent, settings.hyphen))
     ]
   end
 
-  defp render_line(pieces, prefix) do
-    IO.iodata_to_binary([prefix | line_text(pieces)])
+  defp render_line(pieces, prefix, hyphen) do
+    IO.iodata_to_binary([prefix | line_text(pieces, hyphen)])
   end
 
-  defp line_text([{text, _width, _spaces, _spaces_width}]) do
-    [text]
+  defp line_text([%{hyphen?: true} = last], hyphen) do
+    [String.trim_trailing(last.text, @soft_hyphen), hyphen]
   end
 
-  defp line_text([{text, _width, spaces, _spaces_width} | rest]) do
-    [text, spaces | line_text(rest)]
+  defp line_text([last], _hyphen) do
+    [last.text]
+  end
+
+  defp line_text([piece | rest], hyphen) do
+    [piece.text, piece.spaces | line_text(rest, hyphen)]
   end
 end

@@ -125,6 +125,128 @@ defmodule Text.WrapTest do
     end
   end
 
+  describe "lines/2 with :hyphenate" do
+    test "breaks words at their hyphenation points, adding a hyphen" do
+      assert Wrap.lines("hyphenation", width: 8, hyphenate: true) == ["hyphen-", "ation"]
+      assert Wrap.lines("hyphenation", width: 8) == ["hyphenation"]
+    end
+
+    test "leaves room for the hyphen" do
+      options = [hyphenate: true, algorithm: :greedy]
+      assert Wrap.lines("a hyphenation", [width: 9] ++ options) == ["a hyphen-", "ation"]
+      assert Wrap.lines("a hyphenation", [width: 8] ++ options) == ["a hy-", "phen-", "ation"]
+    end
+
+    test "keeps lines within the width and loses only what it adds" do
+      for width <- 13..100, algorithm <- [:optimal, :greedy] do
+        options = [width: width, algorithm: algorithm, hyphenate: true]
+        lines = Wrap.lines(@prose, options)
+        assert Enum.all?(lines, &(String.length(&1) <= width))
+
+        assert without_hyphens(Enum.join(lines)) == without_hyphens(@prose)
+      end
+    end
+
+    test "keeps the punctuation around a word" do
+      assert Wrap.lines("(hyphenation),", width: 9, hyphenate: true) == ["(hyphen-", "ation),"]
+      assert Wrap.lines("“hyphenation’s”", width: 9, hyphenate: true) == ["“hyphen-", "ation’s”"]
+    end
+
+    test "uses the patterns of the language" do
+      word = "Donaudampfschifffahrt"
+      options = [width: 16, hyphenate: true]
+      assert Wrap.lines(word, [language: "de"] ++ options) == ["Donaudampf-", "schifffahrt"]
+      assert Wrap.lines(word, [language: :zz] ++ options) == [word]
+    end
+
+    test "never separates a letter from its accent" do
+      composed = "électricité généralisée"
+      decomposed = String.normalize(composed, :nfd)
+      options = [width: 8, hyphenate: true, language: :fr]
+      lines = Wrap.lines(composed, options)
+      assert length(lines) > 2
+      assert Enum.map(Wrap.lines(decomposed, options), &String.normalize(&1, :nfc)) == lines
+    end
+
+    test "adds nothing inside a URL, an address, a path or an identifier" do
+      for text <- [
+            "https://example.com/documentation",
+            "particular.person@example.com",
+            "documentation.configuration",
+            "documentation/configuration",
+            "configuration_identifier",
+            "documentation2"
+          ] do
+        lines = Wrap.lines("see " <> text, width: 8, hyphenate: true)
+        assert Enum.join(lines) in ["see" <> text, "see " <> text]
+      end
+    end
+
+    test "breaks a syllable that is too wide with overflow: :break" do
+      options = [width: 4, hyphenate: true, overflow: :break]
+      assert Wrap.lines("strength hyphen", options) == ["stre", "ngth", "hy-", "phen"]
+    end
+
+    test "adds no hyphens to lines without room for one" do
+      assert Wrap.lines("hyphenation", width: 1, hyphenate: true) == ["hyphenation"]
+      assert Wrap.lines("ab", width: 1, hyphenate: true, overflow: :break) == ["a", "b"]
+    end
+  end
+
+  describe "lines/2 with soft hyphens" do
+    test "breaks at a soft hyphen, which becomes a hyphen" do
+      assert Wrap.lines("extra\u00ADordinary", width: 10) == ["extra-", "ordinary"]
+    end
+
+    test "keeps a soft hyphen that is not at the end of a line and gives it no width" do
+      assert Wrap.lines("extra\u00ADordinary", width: 13) == ["extra\u00ADordinary"]
+      text = "extra\u00ADordi\u00ADnary"
+      assert Wrap.lines(text, width: 10) == ["extra\u00ADordi-", "nary"]
+    end
+
+    test "gives no width to soft hyphens whatever the measure says" do
+      options = [width: 13, measure: &String.length/1]
+      assert Wrap.lines("extra\u00ADordinary", options) == ["extra\u00ADordinary"]
+    end
+
+    test "does not hyphenate the word anywhere else" do
+      assert Wrap.lines("hyphenat\u00ADion", width: 8, hyphenate: true) == ["hyphenat-", "ion"]
+    end
+
+    test "leaves a soft hyphen that ends a word or a paragraph" do
+      assert Wrap.lines("ab\u00AD cd\u00AD", width: 2) == ["ab\u00AD", "cd\u00AD"]
+    end
+
+    test ":reflow joins a word broken at a soft hyphen" do
+      assert Wrap.lines("extra\u00AD\nordinary", newlines: :reflow) == ["extra\u00ADordinary"]
+    end
+
+    test "costs as little as the best of every way to break the text" do
+      for seed <- 1..300 do
+        :rand.seed(:exsss, {seed, 2, 2})
+
+        pieces =
+          for _index <- 1..Enum.random(2..9) do
+            word = String.duplicate("a", Enum.random(1..6))
+            {word, Enum.random([" ", "\u00AD", "\u00AD"])}
+          end
+
+        text = pieces |> Enum.map_join(fn {word, separator} -> word <> separator end)
+        text = String.replace(text, ~r/[ \x{AD}]$/u, "")
+        width = Enum.random(4..16)
+        options = [width: width, indent: "", hanging_indent: ""]
+
+        costs =
+          for pieces_on_lines <- groupings(pieces) do
+            {last, others} = List.pop_at(pieces_on_lines, -1)
+            cost(Enum.map(others, &line_of(&1, "-")) ++ [line_of(last, "")], width, options)
+          end
+
+        assert_in_delta cost(Wrap.lines(text, options), width, options), Enum.min(costs), 1.0e-6
+      end
+    end
+  end
+
   describe "lines/2 with spaces" do
     test "keeps the spaces between words on a line and drops those at its end" do
       assert Wrap.lines("a   b   c   ", width: 5) == ["a   b", "c"]
@@ -291,6 +413,7 @@ defmodule Text.WrapTest do
             [language: ""],
             [newlines: :other],
             [overflow: true],
+            [hyphenate: :yes],
             [indent: 1],
             [indent: "a\nb"],
             [hanging_indent: <<255>>],
@@ -313,27 +436,52 @@ defmodule Text.WrapTest do
     end)
   end
 
-  # The cost of the lines, written apart from the library. Only a word on
-  # its own may be wider than the line.
+  # The line that ends at the last piece, with the given hyphen if the
+  # line is broken at a soft hyphen.
+  defp line_of(pieces, hyphen) do
+    {{word, separator}, others} = List.pop_at(pieces, -1)
+    start = Enum.map_join(others, fn {word, separator} -> word <> separator end)
+
+    if separator == " " do
+      start <> word
+    else
+      start <> word <> hyphen
+    end
+  end
+
+  # The cost of the lines, written apart from the library. Only one piece
+  # on its own may be wider than the line. No text it is given has a hyphen
+  # of its own.
   defp cost(lines, width, options) do
     last = length(lines) - 1
+    hyphens = Enum.map(lines, &String.ends_with?(&1, "-"))
 
+    repeated =
+      hyphens
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.count(&(&1 == [true, true]))
+
+    hyphen_costs = 20 * Enum.count(hyphens, & &1) + 40 * repeated
+    hyphen_costs + Enum.sum(line_costs(lines, last, width, options))
+  end
+
+  defp line_costs(lines, last, width, options) do
     lines
     |> Enum.with_index()
     |> Enum.map(fn {line, index} ->
       limit = width - String.length(indent_of(index, options))
-      text = String.trim(line)
+      pieces = String.split(line, [" ", "\u00AD"], trim: true)
+      text = String.replace(String.trim(line), "\u00AD", "")
       unused = limit - String.length(text)
 
       cond do
-        unused < 0 and String.contains?(text, " ") -> 1.0e9
+        unused < 0 and length(pieces) > 1 -> 1.0e9
         unused < 0 -> 100_000 - 1000 * unused / width
         index < last -> 1000 * (unused / width) ** 2
         not String.contains?(text, " ") and String.length(text) < limit / 4 -> 120
         true -> 0
       end
     end)
-    |> Enum.sum()
   end
 
   defp indent_of(0, options) do
@@ -342,6 +490,10 @@ defmodule Text.WrapTest do
 
   defp indent_of(_index, options) do
     options[:hanging_indent]
+  end
+
+  defp without_hyphens(string) do
+    String.replace(string, [" ", "-"], "")
   end
 
   defp without_spaces(string) do
