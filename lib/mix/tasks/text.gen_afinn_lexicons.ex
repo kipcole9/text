@@ -2,8 +2,10 @@ defmodule Mix.Tasks.Text.GenAfinnLexicons do
   @shortdoc "Regenerates priv/sentiment from the vendored AFINN data set"
 
   @moduledoc """
-  Converts the [AFINN](https://github.com/fnielsen/afinn) data vendored
-  under `data/affin/` into per-language TSV files under
+  Converts the translated [AFINN](https://github.com/fnielsen/afinn) data
+  vendored under `data/affin/`, from
+  [multilang-sentiment](https://github.com/marcellobarile/multilang-sentiment),
+  into per-language TSV files under
   `priv/sentiment/`, ready for compile-time loading by
   `Text.Sentiment.Lexicons.AFINN`.
 

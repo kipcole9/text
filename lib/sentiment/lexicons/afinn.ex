@@ -5,11 +5,14 @@ defmodule Text.Sentiment.Lexicons.AFINN do
   AFINN is a list of words rated for sentiment polarity on an integer
   scale from `-5` (extremely negative) to `+5` (extremely positive),
   with `0` reserved for neutral terms. The English list (`AFINN-165`)
-  has roughly 3,400 entries; community translations cover ~100
+  has roughly 3,400 entries; machine translations cover ~100
   additional languages at varying quality.
 
-  All AFINN data is distributed under the Apache 2.0 license, the same
-  as this package, and is bundled in `priv/sentiment/`.
+  The data is bundled in `priv/sentiment/`. The AFINN lists are under
+  the Apache 2.0 license, the translated lists and the negators, from
+  [multilang-sentiment](https://github.com/marcellobarile/multilang-sentiment),
+  under the MIT license, and the emoji scores under CC-BY-SA 4.0. See
+  `LICENSE.md` for the attributions.
 
   This module exposes:
 
@@ -33,8 +36,8 @@ defmodule Text.Sentiment.Lexicons.AFINN do
   The English (`:en`), Danish (`:da`), Finnish (`:fi`), French
   (`:fr`), Polish (`:pl`), Swedish (`:sv`), and Turkish (`:tr`)
   lexicons are hand-curated by the upstream AFINN project. The other
-  ~95 language lexicons are machine-translated derivatives from the
-  same upstream source — useful as a baseline, but expect noisier
+  ~95 language lexicons are machine translations of `AFINN-165` from
+  multilang-sentiment — useful as a baseline, but expect noisier
   scores for low-resource languages.
 
   ## Tag list

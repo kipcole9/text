@@ -489,7 +489,7 @@ defmodule Text.Emoji do
   Returns the bundled sentiment record for a single emoji.
 
   The data is the Emoji Sentiment Ranking v1.0 (Kralj Novak et al.,
-  2015), licensed CC-BY-SA 3.0. Coverage is ~750 of the most-used
+  2015), licensed CC-BY-SA 4.0. Coverage is ~750 of the most-used
   emoji in tweets at the time of the study; rare emoji return `nil`.
 
   ### Arguments

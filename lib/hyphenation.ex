@@ -48,10 +48,10 @@ defmodule Text.Hyphenation do
     without any download.
 
   Bundled files live in `priv/hyphenation/`. Each `.tex` file ships
-  under its upstream license: `en-us`, `de-1996`, `fr`, `es`, `nl`,
-  and `pt` are MIT/X11/BSD; `it` is LPPL. All are compatible with
-  redistribution; the licenses (and original copyright notices)
-  are preserved verbatim in the headers of each file.
+  under its upstream license: `de-1996`, `es`, `fr`, `it` and `nl`
+  are MIT, `pt` is BSD 3-Clause, and `en-us` has its own permissive
+  notice. The licenses (and original copyright notices) are preserved
+  verbatim in the headers of each file, and listed in `LICENSE.md`.
 
   ### Language input shapes
 

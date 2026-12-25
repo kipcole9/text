@@ -18,9 +18,9 @@ defmodule Text.WordFreq do
     <https://norvig.com/ngrams/>).
 
   * `de`, `fr`, `es`, `it`, `nl`, `pt` — top 30,000 entries each
-    from Hermit Dave's MIT-licensed
+    from Hermit Dave's
     [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
-    OpenSubtitles 2018 corpus.
+    lists of the OpenSubtitles 2018 corpus, licensed CC-BY-SA 4.0.
 
   Other languages are resolved through `Text.Data` from the cache
   directory (`:data_dir`/`wordfreq/`, default
@@ -66,9 +66,10 @@ defmodule Text.WordFreq do
   #
   # English data is from Peter Norvig's distribution of the Google
   # Web Trillion Word Corpus. The other six are derived from
-  # Hermit Dave's MIT-licensed
+  # Hermit Dave's
   # [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
-  # OpenSubtitles 2018 corpus, trimmed to the top 30,000 entries.
+  # lists of the OpenSubtitles 2018 corpus (CC-BY-SA 4.0), trimmed to
+  # the top 30,000 entries.
   @bundled_langs ~w(en de fr es it nl pt)
 
   for lang <- @bundled_langs do

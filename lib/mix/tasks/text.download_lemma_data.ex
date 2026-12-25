@@ -14,8 +14,8 @@ defmodule Mix.Tasks.Text.DownloadLemmaData do
   dictionary alongside a release.
 
   Source data is licensed under the Open Database License (ODbL)
-  by Michal Boleslav Měchura. The download includes the upstream
-  license file alongside the per-language `.txt` files.
+  by Michal Boleslav Měchura. Only the `.txt` files are downloaded,
+  not the upstream license file.
 
   ## Usage
 

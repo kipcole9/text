@@ -22,11 +22,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 * The optional `color` dependency may be 0.12, 0.13 or 1.x (`"~> 0.12 or ~> 1.0"`); the lock moves to 1.3.0.
 
+* `LICENSE.md` now lists every third-party source the package carries with its licence, and `mix.exs` declares them all; `priv/stopwords/LICENSE` is folded into it.
+
 * Jason is no longer a dependency: `mix text.gen_afinn_lexicons` decodes with Erlang's `:json`. Bumblebee and Credo still bring it in transitively.
 
 * The lock moves to `decimal` 3.2.1, `phoenix_html` 4.4.0 and `yaml_elixir` 2.13.1, clearing three `mix hex.audit` advisories, and to the latest of every other dependency. Text calls none of the affected functions.
 
 ### Fixed
+
+* The docs named the wrong licence for some bundled data: the FrequencyWords lists and the Emoji Sentiment Ranking are CC-BY-SA 4.0, and the translated AFINN lists are MIT.
 
 * `Text.Readability.dale_chall/2` and `Text.Readability.spache/2` counted 46 Dale-Chall easy words (such as "above" and "absent") and ten Spache contractions as hard, because of trailing spaces and `can\t`-style entries in the bundled lists. Both lists are cleaned, and "can’t" now matches "can't".
 

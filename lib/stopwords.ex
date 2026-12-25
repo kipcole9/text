@@ -33,8 +33,8 @@ defmodule Text.Stopwords do
   ### Licensing
 
   The bundled `.txt` files are reproduced from stopwords-iso under
-  the MIT license. See `priv/stopwords/LICENSE` for the upstream
-  attribution. Regeneration is via `mix text.gen_stopwords`.
+  the MIT license. See `LICENSE.md` for the upstream attribution.
+  Regeneration is via `mix text.gen_stopwords`.
 
   """
 

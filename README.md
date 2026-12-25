@@ -147,4 +147,4 @@ Every public function that takes a `:language` (or `:locale`) accepts an atom (`
 
 ## License
 
-Apache 2.0 — see [LICENSE.md](https://github.com/kipcole9/text/blob/main/LICENSE.md).
+Text is under the Apache License 2.0; the data it bundles is under the Apache 2.0, MIT, BSD 3-Clause, CC-BY-SA 4.0 and ODbL 1.0 licences and similar terms, all listed with their sources in [LICENSE.md](https://github.com/kipcole9/text/blob/v1.1.0/LICENSE.md).

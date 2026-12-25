@@ -40,7 +40,17 @@ defmodule Text.MixProject do
   defp package do
     [
       maintainers: ["Kip Cole"],
-      licenses: ["Apache-2.0"],
+      # Every licence in LICENSE.md: the library's own, then those of the
+      # data and code it carries.
+      licenses: [
+        "Apache-2.0",
+        "MIT",
+        "BSD-3-Clause",
+        "CC-BY-SA-4.0",
+        "ODbL-1.0",
+        "FSFAP-no-warranty-disclaimer",
+        "Unicode-3.0"
+      ],
       links: links(),
       files: [
         "lib",

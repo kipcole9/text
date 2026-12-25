@@ -8,8 +8,8 @@ defmodule Text.Sentiment do
     deterministic, multilingual lexicon-based scoring backed by the
     bundled AFINN lexicons (English, Danish, Finnish, French, Polish,
     Swedish, Turkish, plus a language-agnostic emoticon lexicon).
-    Apache 2.0. Sub-millisecond per call. No model download, no
-    optional dependencies.
+    Sub-millisecond per call. No model download, no optional
+    dependencies.
 
   * **`Text.Sentiment.Backends.Bumblebee`** (optional) — neural
     sentiment via [Bumblebee](https://hex.pm/packages/bumblebee) and a
